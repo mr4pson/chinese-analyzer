@@ -1,12 +1,17 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import {
+  BrowserCaptureResultDto,
   CollectorStatusDto,
   CsvImportResultDto,
+  PartLookupDto,
+  RecentCaptureItemDto,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import { IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
+import { BrowserCaptureService } from './browser-capture.service';
 import { CsvImporterService } from './csv-importer.service';
+import { BrowserCaptureInputDto } from './dto/browser-capture.dto';
 import { Tmapi1688CollectorService } from './tmapi-1688-collector.service';
 
 class ImportCsvDto {
@@ -29,6 +34,7 @@ export class CollectorsController {
   constructor(
     private readonly csvImporter: CsvImporterService,
     private readonly tmapi1688: Tmapi1688CollectorService,
+    private readonly browserCapture: BrowserCaptureService,
   ) {}
 
   @Get('status')
@@ -36,6 +42,15 @@ export class CollectorsController {
     const tmapiReady = this.tmapi1688.isConfigured();
     return {
       collectors: [
+        {
+          id: 'browser_clipper',
+          name: '1-клик Chrome-расширение и Букмарклет (Авито / ZZAP / 1688 / Taobao)',
+          market: 'ru',
+          configured: true,
+          mode: 'ready',
+          description:
+            'Снимает цены, наличие/под заказ и просмотры прямо с открытой вкладки браузера без капч и прокси, отправляя в PostgreSQL.',
+        },
         {
           id: 'csv_importer',
           name: 'Массовый CSV-импорт (Авито / ZZAP / 1688 / Excel)',
@@ -57,6 +72,24 @@ export class CollectorsController {
         },
       ],
     };
+  }
+
+  @Get('lookup')
+  async lookupPart(@Query('oem') oem = ''): Promise<PartLookupDto> {
+    return this.browserCapture.lookupByOem(oem);
+  }
+
+  @Get('recent-captures')
+  async recentCaptures(): Promise<{ items: RecentCaptureItemDto[] }> {
+    const items = await this.browserCapture.getRecentCaptures(15);
+    return { items };
+  }
+
+  @Post('browser-capture')
+  async captureFromBrowser(
+    @Body() dto: BrowserCaptureInputDto,
+  ): Promise<BrowserCaptureResultDto> {
+    return this.browserCapture.ingestCapture(dto);
   }
 
   @Post('import-csv')

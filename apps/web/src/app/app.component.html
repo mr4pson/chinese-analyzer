@@ -246,6 +246,87 @@
   @if (activeTab() === 'addQuote') {
     <section class="card">
       <div class="card-header">
+        <h2>1-клик сбор цен из браузера (Авито / ZZAP / 1688 / Taobao / Xianyu)</h2>
+        <span class="badge badge-verified">0 ₽ на прокси • без капч</span>
+      </div>
+      <div class="steps-grid">
+        <div class="step-box">
+          <h3>Вариант А (Рекомендуется): Chrome-расширение MV3</h3>
+          <p>
+            1. Откройте в Chrome <code>chrome://extensions</code> и включите <strong>Режим разработчика</strong>.<br />
+            2. Нажмите <strong>«Загрузить распакованное расширение»</strong> и выберите папку <code>extensions/market-clipper</code>.<br />
+            3. Открывайте любой OEM по кнопкам Авито/ZZAP/1688/Taobao и кликайте по иконке расширения — оно обходит CSP и шлёт замер прямо в PostgreSQL!
+          </p>
+        </div>
+        <div class="step-box">
+          <h3>Вариант Б: Букмарклет (без установки)</h3>
+          <p>
+            Скопируйте код ниже, создайте новую закладку в Chrome и вставьте код в поле <strong>URL</strong>. Если сайт заблокирует прямой запрос по CSP, букмарклет скопирует JSON в буфер — вставьте его справа.
+          </p>
+          <button class="btn" style="margin-top:10px;" (click)="copyBookmarklet()">Скопировать код букмарклета</button>
+        </div>
+        <div class="step-box">
+          <h3>Приёмник JSON из браузера</h3>
+          <textarea
+            class="csv-area"
+            [(ngModel)]="captureJsonText"
+            rows="3"
+            placeholder='Вставьте JSON из расширения или букмарклета...'
+          ></textarea>
+          <button class="btn" style="margin-top:8px;" (click)="submitCaptureJson()">Сохранить JSON-снимок</button>
+          @if (captureError(); as ce) {
+            <p class="text-red" style="margin-top:6px;">{{ ce }}</p>
+          }
+          @if (captureResult(); as cr) {
+            <p [class.text-green]="cr.saved" [class.text-amber]="!cr.saved" style="margin-top:6px;">
+              {{ cr.message }} (использовано {{ cr.itemsUsed }}/{{ cr.itemsReceived }}, ловушек: {{ cr.trapsFiltered }}, медиана: {{ cr.medianPrice }} {{ cr.currency }})
+            </p>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Лента последних подтверждённых замеров (PostgreSQL Live Feed)</h2>
+        <button class="btn-ghost" (click)="loadRecentCaptures(); loadAnalysis()">Обновить</button>
+      </div>
+      @if (recentCaptures().length === 0) {
+        <div style="padding:16px 18px;color:var(--muted);font-size:13px;">
+          Пока нет подтверждённых замеров — откройте любой OEM на Авито/1688 из вкладки 1 и снимите цены расширением или формой ниже.
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Рынок</th>
+                <th>Авто и OEM</th>
+                <th>Запчасть</th>
+                <th class="num">Цена (медиана)</th>
+                <th>Детали</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (rc of recentCaptures(); track rc.market + '-' + rc.id) {
+                <tr>
+                  <td><span class="badge badge-blue">{{ rc.source.toUpperCase() }}</span></td>
+                  <td><strong>{{ rc.vehicleLabel }}</strong><br /><span class="oem-code">{{ rc.oemNumber }}</span></td>
+                  <td>{{ rc.partNameRu }}</td>
+                  <td class="num"><strong>{{ rc.currency === 'RUB' ? fmtRub(rc.price) : ('¥' + rc.price) }}</strong></td>
+                  <td class="muted-sm">{{ rc.meta }}</td>
+                  <td><span class="badge badge-verified">{{ rc.dataQuality }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="card">
+      <div class="card-header">
         <h2>Статус коллекторов и автоматическая синхронизация (1688 API)</h2>
         <button class="btn" [disabled]="syncing1688()" (click)="triggerSync1688()">
           {{ syncing1688() ? 'Синхронизация...' : 'Синхронизировать 1688 (до 10 OEM)' }}

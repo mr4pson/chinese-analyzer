@@ -3,6 +3,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AnalyzeResponseDto,
+  BrowserCapturePayloadDto,
+  BrowserCaptureResultDto,
   CollectorStatusDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
@@ -10,6 +12,7 @@ import {
   PartCategory,
   PartCondition,
   PartOpportunityDto,
+  RecentCaptureItemDto,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import {
@@ -40,12 +43,19 @@ export class AppComponent implements OnInit {
   titleSample = '吉利星越L 前大灯灯罩 8891807780 原厂';
   readonly parsedResult = signal<ParsedListingSignalsDto | null>(null);
 
-  // Collectors & CSV import state
+  // Collectors, Browser Capture & CSV import state
   readonly collectors = signal<CollectorStatusDto[]>([]);
   readonly syncResult = signal<SyncRunResultDto | null>(null);
   readonly syncing1688 = signal<boolean>(false);
   readonly csvResult = signal<CsvImportResultDto | null>(null);
   csvText = '';
+  captureJsonText = '';
+  readonly captureResult = signal<BrowserCaptureResultDto | null>(null);
+  readonly captureError = signal<string | null>(null);
+  readonly recentCaptures = signal<RecentCaptureItemDto[]>([]);
+
+  readonly bookmarkletCode =
+    `javascript:(()=>{const h=location.hostname.toLowerCase(),s=h.includes('avito.ru')?'avito':h.includes('zzap.ru')?'zzap':h.includes('1688.com')?'1688':(h.includes('goofish.com')||h.includes('2.taobao.com'))?'xianyu':(h.includes('taobao.com')||h.includes('tmall.com'))?'taobao':null;if(!s){alert('Откройте Авито, ZZAP, 1688, Taobao или Xianyu');return;}const cur=(s==='avito'||s==='zzap')?'RUB':'CNY',pn=t=>parseFloat(String(t||'').replace(/\\u00A0/g,' ').replace(/[^\\d.,]/g,'').replace(/,(?=\\d{1,2}$)/,'.').replace(/,/g,''))||0,sp=new URLSearchParams(location.search),hp=new URLSearchParams(location.hash.replace(/^#/,'')),q=sp.get('q')||sp.get('keywords')||hp.get('rawdata')||document.title,items=[];if(s==='avito'){document.querySelectorAll('[data-marker="item"]').forEach(c=>{const t=(c.querySelector('[itemprop="name"],h3')?.textContent||'').trim(),pm=c.querySelector('meta[itemprop="price"]'),p=pm?pn(pm.content):pn(c.querySelector('[data-marker="item-price"]')?.textContent),ft=(c.textContent||'').toLowerCase(),ord=ft.includes('под заказ')||ft.includes('из китая');if(t&&p>=50)items.push({title:t,price:p,currency:'RUB',inStock:!ord,url:c.querySelector('a')?.href||location.href});});}else if(s==='zzap'){document.querySelectorAll('table tr').forEach(r=>{const tx=(r.textContent||'').replace(/\\s+/g,' ').trim(),m=tx.match(/(\\d[\\d\\s]{2,8})\\s*(?:₽|р\\.|руб)/i);if(!m)return;const p=pn(m[1]),low=tx.toLowerCase();if(p>=50)items.push({title:q+' '+tx.slice(0,100),price:p,currency:'RUB',inStock:low.includes('в наличии'),url:location.href});});}else{document.querySelectorAll('a[href*="detail.1688.com"],a[href*="item.taobao.com"],[class*="offer-card"],[class*="doubleCardWrapper"]').forEach(n=>{const b=n.tagName==='A'?(n.closest('div,li')||n):n,tx=(b.textContent||'').replace(/\\s+/g,' ').trim(),m=tx.match(/[¥￥]\\s*(\\d+(?:\\.\\d{1,2})?)/);if(!m)return;const p=pn(m[1]);if(p>1)items.push({title:tx.slice(0,120),price:p,currency:'CNY',inStock:true,url:b.querySelector('a')?.href||location.href});});}const payload={source:s,pageUrl:location.href,query:q,items:items.slice(0,60)};fetch('http://127.0.0.1:3000/api/collectors/browser-capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json()).then(d=>alert(d.message||'Готово')).catch(()=>{navigator.clipboard?.writeText(JSON.stringify(payload));alert('CSP сайта заблокировал прямой запрос. JSON скопирован в буфер ('+items.length+' шт.) — вставьте его на вкладке 3 в localhost:4200 (или используйте Chrome-расширение extensions/market-clipper).');});})();`;
 
   // Live query filters
   filters: AnalyzeFilters = {
@@ -95,6 +105,52 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     this.loadAnalysis();
     this.loadCollectorStatus();
+    this.loadRecentCaptures();
+  }
+
+  loadRecentCaptures(): void {
+    this.api.getRecentCaptures().subscribe({
+      next: (res) => this.recentCaptures.set(res.items),
+      error: () => this.recentCaptures.set([]),
+    });
+  }
+
+  copyBookmarklet(): void {
+    navigator.clipboard?.writeText(this.bookmarkletCode);
+    this.copiedToast.set(
+      'Код букмарклета скопирован! Создайте закладку в Chrome и вставьте его в поле URL.',
+    );
+    setTimeout(() => this.copiedToast.set(null), 3500);
+  }
+
+  submitCaptureJson(): void {
+    this.captureError.set(null);
+    this.captureResult.set(null);
+    if (!this.captureJsonText.trim()) return;
+
+    let parsed: BrowserCapturePayloadDto;
+    try {
+      parsed = JSON.parse(this.captureJsonText) as BrowserCapturePayloadDto;
+    } catch {
+      this.captureError.set('Некорректный JSON. Скопируйте JSON из расширения или букмарклета.');
+      return;
+    }
+
+    this.api.submitBrowserCapture(parsed).subscribe({
+      next: (res) => {
+        this.captureResult.set(res);
+        if (res.saved) {
+          this.captureJsonText = '';
+          this.loadAnalysis();
+          this.loadRecentCaptures();
+        }
+      },
+      error: (err) => {
+        this.captureError.set(
+          err?.error?.message ?? 'Ошибка обработки снимка браузера',
+        );
+      },
+    });
   }
 
   loadCollectorStatus(): void {
@@ -134,6 +190,7 @@ export class AppComponent implements OnInit {
         this.csvResult.set(res);
         if (res.rowsProcessed > 0) {
           this.loadAnalysis();
+          this.loadRecentCaptures();
         }
       },
       error: (err) => {
@@ -223,6 +280,7 @@ export class AppComponent implements OnInit {
         this.quoteForm.nameRu = '';
         this.quoteForm.nameCn = '';
         this.loadAnalysis();
+        this.loadRecentCaptures();
       },
       error: (err) => {
         this.formMessage.set({

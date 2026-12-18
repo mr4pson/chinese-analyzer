@@ -19,6 +19,8 @@ chinese-analyzer/
 ├── apps/
 │   ├── api/                 # NestJS 11 API + Prisma schema & seed
 │   └── web/                 # Angular 19 интерактивный дашборд
+├── extensions/
+│   └── market-clipper/      # Chrome MV3 расширение (1-клик сбор с Авито/ZZAP/1688/Taobao)
 ├── packages/
 │   └── shared/              # Общие TypeScript DTO и константы
 ├── docs/

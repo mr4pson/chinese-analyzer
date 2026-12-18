@@ -3,11 +3,14 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   AnalyzeResponseDto,
+  BrowserCapturePayloadDto,
+  BrowserCaptureResultDto,
   CollectorStatusDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
   LogisticsMode,
   ParsedListingSignalsDto,
+  RecentCaptureItemDto,
   SalesChannel,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
@@ -83,5 +86,20 @@ export class AnalyzerApiService {
     return this.http.post<SyncRunResultDto>('/api/collectors/sync/1688', {
       limit,
     });
+  }
+
+  submitBrowserCapture(
+    payload: BrowserCapturePayloadDto,
+  ): Observable<BrowserCaptureResultDto> {
+    return this.http.post<BrowserCaptureResultDto>(
+      '/api/collectors/browser-capture',
+      payload,
+    );
+  }
+
+  getRecentCaptures(): Observable<{ items: RecentCaptureItemDto[] }> {
+    return this.http.get<{ items: RecentCaptureItemDto[] }>(
+      '/api/collectors/recent-captures',
+    );
   }
 }

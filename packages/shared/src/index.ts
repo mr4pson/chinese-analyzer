@@ -292,3 +292,79 @@ export interface SyncRunResultDto {
   startedAt: string;
   finishedAt: string;
 }
+
+export type CaptureSource = 'avito' | 'zzap' | '1688' | 'taobao' | 'xianyu';
+
+export interface CapturedListingItemDto {
+  title: string;
+  price: number;
+  currency: 'RUB' | 'CNY';
+  inStock?: boolean;
+  deliveryDays?: number;
+  viewsToday?: number;
+  url?: string;
+}
+
+export interface BrowserCapturePayloadDto {
+  source: CaptureSource;
+  pageUrl: string;
+  query: string;
+  oemNumber?: string;
+  brand?: string;
+  model?: string;
+  nameRu?: string;
+  nameCn?: string;
+  category?: PartCategory;
+  condition?: PartCondition;
+  weightKg?: number;
+  items: CapturedListingItemDto[];
+}
+
+export interface BrowserCaptureResultDto {
+  saved: boolean;
+  matchedExistingPart: boolean;
+  partId: number | null;
+  vehicleLabel: string | null;
+  oemNumber: string | null;
+  source: CaptureSource;
+  condition: PartCondition;
+  currency: 'RUB' | 'CNY';
+  itemsReceived: number;
+  itemsUsed: number;
+  trapsFiltered: number;
+  outliersFiltered: number;
+  medianPrice: number;
+  minPrice: number;
+  listingsInStock: number;
+  listingsOnOrder: number;
+  avgViewsPerDay: number | null;
+  message: string;
+}
+
+export interface PartLookupDto {
+  found: boolean;
+  partId?: number;
+  oemNumber?: string;
+  vehicleLabel?: string;
+  brand?: string;
+  model?: string;
+  nameRu?: string;
+  nameCn?: string;
+  latestRuMedianRub?: number | null;
+  latestCnPriceCny?: number | null;
+}
+
+export interface RecentCaptureItemDto {
+  id: number;
+  market: 'ru' | 'cn';
+  source: string;
+  oemNumber: string;
+  vehicleLabel: string;
+  partNameRu: string;
+  condition: PartCondition;
+  price: number;
+  currency: 'RUB' | 'CNY';
+  meta: string;
+  dataQuality: DataQuality;
+  capturedAt: string;
+}

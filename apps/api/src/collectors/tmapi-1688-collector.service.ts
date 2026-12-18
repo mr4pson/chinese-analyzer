@@ -50,7 +50,7 @@ const MIN_VALID_CNY_BY_CATEGORY: Record<string, number> = {
   consumables: 10,
 };
 
-const AUTO_RELEVANCE_TERMS_CN = [
+const AUTO_PART_NOUNS_CN = [
   '大灯',
   '尾灯',
   '日行灯',
@@ -64,29 +64,46 @@ const AUTO_RELEVANCE_TERMS_CN = [
   '后视镜',
   '倒车镜',
   '减震',
+  '滑柱',
   '空气悬架',
   '打气泵',
   '保险杠',
   '中网',
   '模块',
   '配件',
-  '原厂',
-  '理想',
-  '吉利',
-  '星越',
-  '极氪',
-  '哈弗',
-  '奇瑞',
-  '瑞虎',
-  '长安',
-  '坦克',
-  '岚图',
-  '比亚迪',
-  '捷途',
-  '欧萌达',
+];
+
+const BRAND_GROUPS_FOR_MATCH: string[][] = [
+  ['理想', 'LIXIANG'],
+  ['吉利', '星越', '缤越', '博越', 'GEELY', 'MONJARO', 'COOLRAY', 'ATLAS'],
+  ['极氪', 'ZEEKR'],
+  ['捷途', '旅行者', '大圣', 'JETOUR'],
+  ['奇瑞', '瑞虎', 'CHERY', 'TIGGO'],
+  ['哈弗', '初恋', '大狗', 'HAVAL', 'JOLION', 'DARGO'],
+  ['长安', 'CHANGAN', 'UNI-K', 'UNI-V'],
+  ['坦克', 'TANK'],
+  ['岚图', 'VOYAH'],
+  ['比亚迪', 'BYD'],
+  ['欧萌达', 'OMODA'],
+  ['星途', 'EXEED'],
+  ['传祺', 'GAC'],
+  ['红旗', 'HONGQI'],
 ];
 
 const PAIR_OR_SET_KEYWORDS_CN = ['一对', '一套', '左右一对', '2只装', '两只装', '全套'];
+
+function extractExpectedBrandTokens(part: PartDto): string[] {
+  const combined = `${part.nameCn} ${part.nameRu}`.toUpperCase();
+  const matched: string[] = [];
+  for (const group of BRAND_GROUPS_FOR_MATCH) {
+    if (group.some((token) => combined.includes(token.toUpperCase()))) {
+      for (const t of group) {
+        if (!matched.includes(t)) matched.push(t);
+      }
+    }
+  }
+  return matched;
+}
 
 function calcMedian(sortedAsc: number[]): number {
   if (sortedAsc.length === 0) return 0;
@@ -233,6 +250,8 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
 
     const minPriceFloor = MIN_VALID_CNY_BY_CATEGORY[part.category] ?? 30;
     const oemUpper = part.oemNumber.trim().toUpperCase();
+    const oemCompact = oemUpper.replace(/[^A-Z0-9]/g, '');
+    const expectedBrands = extractExpectedBrandTokens(part);
 
     const parsedCandidates: Array<{
       priceCny: number;
@@ -255,11 +274,22 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
         continue;
       }
 
-      // Automotive relevance gate: title must contain the OEM OR an automotive/brand Chinese keyword
+      // Strict relevance gate: prevents AI smart glasses ("摄像头") or Mercedes GLE cameras matching Geely/Lixiang!
       const titleUpper = title.toUpperCase();
+      const titleCompact = titleUpper.replace(/[^A-Z0-9]/g, '');
+      const hasOemMatch =
+        Boolean(oemUpper) &&
+        (titleUpper.includes(oemUpper) ||
+          (oemCompact.length >= 7 && titleCompact.includes(oemCompact)));
+      const hasBrandMatch =
+        expectedBrands.length > 0 &&
+        expectedBrands.some((b) => titleUpper.includes(b.toUpperCase()));
+      const hasPartNoun = AUTO_PART_NOUNS_CN.some((kw) => title.includes(kw));
+
       const isRelevant =
-        (oemUpper && titleUpper.includes(oemUpper)) ||
-        AUTO_RELEVANCE_TERMS_CN.some((kw) => title.includes(kw));
+        hasOemMatch ||
+        (hasBrandMatch && hasPartNoun) ||
+        (expectedBrands.length === 0 && hasPartNoun);
       if (!isRelevant) {
         continue;
       }

@@ -53,15 +53,23 @@ describe('EconomicsService', () => {
     dataQuality: 'manual_verified',
   };
 
-  it('calculates profitable cargo_auto economics for compact fragile sensor', () => {
+  it('calculates profitable cargo_auto economics for compact sensor without wooden crate overhead', () => {
     const res = service.calculate(sensor, ru, cn, {
       logisticsMode: 'cargo_auto',
       salesChannel: 'avito_b2c',
     });
-    expect(res.netProfitRub).toBeGreaterThan(4000);
-    expect(res.roiPct).toBeGreaterThan(50);
-    expect(res.cratingRub).toBeGreaterThan(0);
+    expect(res.netProfitRub).toBeGreaterThan(5000);
+    expect(res.roiPct).toBeGreaterThan(70);
+    expect(res.cratingRub).toBe(0); // < 1 kg fragile camera uses bubble wrap, not wooden crate
     expect(res.chargeableWeightKg).toBe(0.3);
+
+    // Larger fragile headlight (>= 1 kg) DOES incur wooden crating fee
+    const headlightRes = service.calculate(
+      { ...sensor, category: 'optics', weightKg: 4, lengthCm: 64, widthCm: 32, heightCm: 28 },
+      { ...ru, medianPriceRub: 55000 },
+      { ...cn, unitPriceCny: 1200 },
+    );
+    expect(headlightRes.cratingRub).toBeGreaterThan(1000);
   });
 
   it('penalizes bulky bumper via volumetric weight', () => {

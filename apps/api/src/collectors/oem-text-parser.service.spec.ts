@@ -40,6 +40,8 @@ describe('OemTextParserService', () => {
     expect(parser.detectCondition('Фонарь задний левый б\\у Zeekr 001 рест 6608081070')).toBe('used');
     expect(parser.inferPartMeta('Фонарь задний левый Zeekr 001').cnPartTerm).toContain('尾灯');
     expect(parser.inferPartMeta('Фара ДХО Zeekr 001').cnPartTerm).toContain('日行灯');
+    expect(parser.inferPartMeta('Решетка радиатора Jetour T2').category).toBe('body');
+    expect(parser.checkCompleteAssembly('Кронштейн камеры Geely Monjaro 6013044200').isCompleteAssembly).toBe(false);
     expect(parser.buildChineseQuery('Lixiang', 'L7/L9', 'Фара правая Lixiang L9').cnPartQuery).toContain('理想L9');
   });
 });

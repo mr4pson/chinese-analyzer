@@ -40,9 +40,12 @@ export class EconomicsService {
     const chargeableWeightKg = Math.max(actualWeightKg, volumetricWeightKg);
 
     const insuranceRub = goodsCostRub * (cfg.insurancePct / 100);
-    const cratingRub = part.isFragile
-      ? cfg.cratingFeeUsdFragile * cfg.usdRubRate
-      : 0;
+    // Dedicated wooden crating applies to fragile items >= 1 kg (optics, mirrors, body);
+    // tiny sensors/cameras (< 1 kg) ship in bubble wrap inside a consolidated carton.
+    const cratingRub =
+      part.isFragile && chargeableWeightKg >= 1.0
+        ? cfg.cratingFeeUsdFragile * cfg.usdRubRate
+        : 0;
 
     let internationalFreightRub = 0;
     let customsAndVatRub = 0;

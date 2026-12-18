@@ -109,6 +109,8 @@ describe('Tmapi1688CollectorService', () => {
             code: 200,
             data: {
               items: [
+                { title: '新款华强北ai智能眼镜式摄像头记录仪', price: 377 }, // AI glasses junk!
+                { title: '0009053902适用于2013-2015奔驰GLE350后视摄像头', price: 320 }, // Wrong brand (Mercedes)!
                 { title: '理想L9 大灯插头 X01-53011080', price: 13.5 },
                 { title: '理想L9 前大灯 原厂 X01-53011080', price: 59.9 }, // below ¥250 floor
                 { title: '理想L9 前大灯总成 原厂 X01-53011080', price: 2800, product_url: 'https://detail.1688.com/real1' },

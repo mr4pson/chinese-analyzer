@@ -50,6 +50,7 @@ const TRAP_KEYWORDS_RU = [
   'корпус фары',
   'ремкомплект',
   'крепление',
+  'кронштейн',
   'заглушка',
   'крышка фары',
   'под заказ предоплата',
@@ -420,6 +421,17 @@ export class OemTextParserService {
         heightCm: 22,
         isFragile: false,
         cnPartTerm: '减震器总成 原厂',
+      };
+    }
+    if (low.includes('решетка') || low.includes('решётка')) {
+      return {
+        category: 'body',
+        weightKg: 3.5,
+        lengthCm: 120,
+        widthCm: 35,
+        heightCm: 18,
+        isFragile: true,
+        cnPartTerm: '中网 原厂',
       };
     }
     if (low.includes('бампер') || low.includes('капот') || low.includes('крыло')) {

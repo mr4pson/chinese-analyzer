@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chinese Auto Parts Analyzer — Авито ↔ Китай (1688/Taobao)</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131a2e;
+      --surface-2: #1b2440;
+      --border: #283559;
+      --text: #e8eefc;
+      --muted: #93a4c8;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, #10172b 0%, #15213e 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    header p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .badge-demo { background: var(--amber-soft); color: #fbbf24; }
+    .badge-verified { background: var(--green-soft); color: #4ade80; }
+    .badge-red { background: var(--red-soft); color: #f87171; }
+    .badge-blue { background: var(--accent-soft); color: #60a5fa; }
+
+    .container { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .ctrl label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .ctrl input, .ctrl select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .text-green { color: var(--green); }
+    .text-amber { color: var(--amber); }
+    .text-red { color: var(--red); }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px 16px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .card-header h2 { margin: 0; font-size: 15px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(255,255,255,0.02);
+    }
+    tr:hover td { background: rgba(59, 130, 246, 0.06); }
+    .num { text-align: right; white-space: nowrap; }
+    .oem-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #93c5fd; }
+    .cn-query { font-size: 11px; color: var(--muted); cursor: pointer; }
+    .cn-query:hover { color: #fff; text-decoration: underline; }
+    .warn-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn-ghost {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      padding: 18px;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      padding: 18px;
+    }
+    .step-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .step-box h3 { margin: 0 0 6px; font-size: 14px; color: #93c5fd; }
+    .step-box p { margin: 0; font-size: 13px; color: var(--muted); }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.68);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 640px;
+      width: 100%;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13px;
+    }
+    .breakdown-row.total { font-weight: 700; font-size: 14px; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Chinese Auto Parts Analyzer</h1>
+      <p>Аналитика ликвидности и арбитража автозапчастей для китайских авто: Авито / ZZAP ↔ 1688 / Taobao / Xianyu</p>
+    </div>
+    <div id="dbBadge"></div>
+  </header>
+
+  <div class="container">
+    <div class="controls">
+      <div class="ctrl">
+        <label>Бюджет старта (₽)</label>
+        <input type="number" id="budget" value="300000" step="10000" />
+      </div>
+      <div class="ctrl">
+        <label>Курс юаня (₽/¥)</label>
+        <input type="number" id="cnyRate" value="13.8" step="0.1" />
+      </div>
+      <div class="ctrl">
+        <label>Тариф Карго ($/кг)</label>
+        <input type="number" id="cargoRate" value="4.6" step="0.2" />
+      </div>
+      <div class="ctrl">
+        <label>Логистика КНР → МСК</label>
+        <select id="logisticsMode">
+          <option value="cargo_auto">Авто-Карго (14–22 дн.)</option>
+          <option value="cargo_avia">Авиа-экспресс (5–9 дн.)</option>
+          <option value="white">Белая ВЭД (пошлина+НДС 20%)</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label>Канал продаж в РФ</label>
+        <select id="salesChannel">
+          <option value="avito_b2c">Авито (B2C физлица)</option>
+          <option value="sto_b2b">СТО / Сервисы (B2B ИП)</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label>Налог (% от выручки)</label>
+        <input type="number" id="taxPct" value="6" step="1" />
+      </div>
+      <div class="ctrl">
+        <label>Марка авто</label>
+        <select id="brandFilter"><option value="">Все марки</option></select>
+      </div>
+      <div class="ctrl">
+        <label>Категория</label>
+        <select id="categoryFilter">
+          <option value="">Все категории</option>
+          <option value="sensors">Датчики и камеры</option>
+          <option value="electronics">Электроника и замки</option>
+          <option value="optics">Оптика (фары/фонари)</option>
+          <option value="mirrors">Зеркала</option>
+          <option value="suspension">Пневма и ходовая</option>
+          <option value="body">Кузовщина</option>
+          <option value="consumables">Расходники</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpiGrid"></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="ranking">1. Рейтинг позиций</button>
+      <button class="tab-btn" data-tab="portfolio">2. План закупки на бюджет</button>
+      <button class="tab-btn" data-tab="addQuote">3. Добавить реальный замер</button>
+      <button class="tab-btn" data-tab="roadmap">4. Схема: Китай → Москва</button>
+    </div>
+
+    <div id="tab-ranking" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h2>Ранжированный список запчастей (клик по китайскому запросу копирует его для поиска на 1688/Taobao)</h2>
+          <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="verifiedOnly" /> Только подтверждённые (без DEMO)
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Score</th>
+                <th>Авто и OEM</th>
+                <th>Запчасть</th>
+                <th class="num">Закуп КНР</th>
+                <th class="num">Вес расч.</th>
+                <th class="num">Себест. МСК</th>
+                <th class="num">Продажа РФ</th>
+                <th class="num">Прибыль</th>
+                <th class="num">ROI</th>
+                <th class="num">Ликвид.</th>
+                <th>Детали</th>
+              </tr>
+            </thead>
+            <tbody id="rankingBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-portfolio" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Диверсифицированный план первой партии под ваш стартовый капитал</h2>
+          <span id="portfolioSplit" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Авто</th>
+                <th>OEM</th>
+                <th>Запчасть</th>
+                <th class="num">Кол-во</th>
+                <th class="num">Цена 1 шт. в МСК</th>
+                <th class="num">Сумма вложений</th>
+                <th class="num">Ожид. прибыль</th>
+                <th class="num">ROI</th>
+                <th class="num">Срок продажи</th>
+                <th class="num">Вес</th>
+              </tr>
+            </thead>
+            <tbody id="portfolioBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-addQuote" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Добавить реальный проверенный замер (Авито / ZZAP + 1688 / Taobao / Xianyu)</h2>
+          <span class="badge badge-verified">Сохраняется как manual_verified</span>
+        </div>
+        <form id="quoteForm">
+          <div class="form-grid">
+            <div class="ctrl"><label>Марка *</label><input name="brand" required placeholder="Geely" /></div>
+            <div class="ctrl"><label>Модель *</label><input name="model" required placeholder="Monjaro" /></div>
+            <div class="ctrl"><label>Название в КНР</label><input name="cn_name" placeholder="吉利星越L" /></div>
+            <div class="ctrl"><label>OEM-артикул *</label><input name="oem_number" required placeholder="8891807780" /></div>
+            <div class="ctrl"><label>Название (RU) *</label><input name="name_ru" required placeholder="Камера передняя 360" /></div>
+            <div class="ctrl"><label>Запрос (CN)</label><input name="name_cn" placeholder="吉利星越L 前摄像头 原厂" /></div>
+            <div class="ctrl">
+              <label>Категория</label>
+              <select name="category">
+                <option value="sensors">sensors (Датчики/камеры)</option>
+                <option value="electronics">electronics (Электроника)</option>
+                <option value="optics">optics (Оптика)</option>
+                <option value="mirrors">mirrors (Зеркала)</option>
+                <option value="suspension">suspension (Ходовая/пневма)</option>
+                <option value="body">body (Кузовщина)</option>
+              </select>
+            </div>
+            <div class="ctrl">
+              <label>Состояние</label>
+              <select name="condition">
+                <option value="oem_new">Новый оригинал (原厂全新)</option>
+                <option value="used">Б/У оригинал (拆车件)</option>
+                <option value="aftermarket">Аналог (品牌件)</option>
+              </select>
+            </div>
+            <div class="ctrl"><label>Цена РФ медиана (₽) *</label><input type="number" name="ru_median_price_rub" required placeholder="17500" /></div>
+            <div class="ctrl"><label>Цена Китай (¥) *</label><input type="number" name="cn_unit_price_cny" required placeholder="390" /></div>
+            <div class="ctrl"><label>Вес с коробкой (кг)</label><input type="number" step="0.05" name="weight_kg" value="0.5" /></div>
+            <div class="ctrl"><label>Габариты Д×Ш×В (см)</label><input name="dims" value="20x15x10" /></div>
+            <div class="ctrl"><label>В наличии в РФ (шт.)</label><input type="number" name="listings_in_stock" value="3" /></div>
+            <div class="ctrl"><label>Под заказ в РФ (шт.)</label><input type="number" name="listings_on_order" value="8" /></div>
+            <div class="ctrl"><label>Просмотров/день (Авито)</label><input type="number" step="0.5" name="avg_views_per_day" value="18" /></div>
+            <div class="ctrl"><label>Хрупкое (обрешётка)</label><select name="is_fragile"><option value="0">Нет</option><option value="1">Да</option></select></div>
+          </div>
+          <div style="padding:0 18px 18px;display:flex;gap:12px;align-items:center;">
+            <button type="submit" class="btn">Сохранить и пересчитать</button>
+            <span id="formMsg" style="font-size:13px;"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-roadmap" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Операционная схема: Китай → Москва (под бюджет 300 000 ₽)</h2>
+          <span class="badge badge-blue">Авито (B2C) + ИП Райффайзен (B2B СТО)</span>
+        </div>
+        <div class="steps-grid">
+          <div class="step-box"><h3>1. Отбор и тест спроса (0 ₽)</h3><p>Отбираем 10–15 компактных OEM-позиций с дефицитом. Выставляем тест на Авито + опрашиваем 10–15 профильных СТО в Москве, каких позиций реально не хватает.</p></div>
+          <div class="step-box"><h3>2. Сверка OEM и VIN</h3><p>Проверяем номер по EPC-каталогу, уточняем рынок (CN vs Экспорт РФ) и фото разъёмов. Отсекаем ловушки 1688 («стекло/крепление вместо фары»).</p></div>
+          <div class="step-box"><h3>3. Выкуп в Китае (байер 3–5%)</h3><p>Оплата в юанях через проверенного байера/посредника на 1688, Taobao, Xianyu или рынках автозапчастей Гуанчжоу (Юнфу/Чэньтянь).</p></div>
+          <div class="step-box"><h3>4. Склад в КНР и QC-приёмка</h3><p>Консолидация в Гуанчжоу/Иу. Фото/видео OEM на самой детали, проверка контактов и стекла. Для оптики и зеркал — обязательная деревянная обрешётка.</p></div>
+          <div class="step-box"><h3>5. Логистика до Москвы</h3><p>На старте 300 тыс. ₽ — Авто-Карго (14–22 дня, ~4–5.5 $/кг) до Южных Ворот / ТЯК «Москва». Авиа (5–9 дней) — только для срочных заказов СТО и мелких датчиков.</p></div>
+          <div class="step-box"><h3>6. Продажа: Авито + СТО</h3><p>Живые фото OEM-наклейки в Москве + Авито Доставка (B2C). Для СТО — быстрая курьерка день-в-день и оплата по счёту на ИП (УСН 6%).</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="detailModal" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 id="modalTitle" style="margin:0;font-size:16px;"></h3>
+        <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentData = null;
+    const fmtRub = (v) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(v) + ' ₽';
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    const controlIds = ['budget','cnyRate','cargoRate','logisticsMode','salesChannel','taxPct','brandFilter','categoryFilter','verifiedOnly'];
+    controlIds.forEach(id => {
+      const el = document.getElementById(id);
+      el.addEventListener('change', loadAnalysis);
+    });
+
+    async function loadAnalysis() {
+      const params = new URLSearchParams({
+        budget: document.getElementById('budget').value,
+        cny_rate: document.getElementById('cnyRate').value,
+        cargo_rate: document.getElementById('cargoRate').value,
+        logistics_mode: document.getElementById('logisticsMode').value,
+        sales_channel: document.getElementById('salesChannel').value,
+        tax_pct: document.getElementById('taxPct').value,
+        brand: document.getElementById('brandFilter').value,
+        category: document.getElementById('categoryFilter').value,
+        verified_only: document.getElementById('verifiedOnly').checked ? '1' : '0',
+      });
+      const res = await fetch('/api/analyze?' + params.toString());
+      currentData = await res.json();
+      populateBrands(currentData.vehicles);
+      renderHeader(currentData.stats);
+      renderKpis(currentData.portfolio, currentData.opportunities);
+      renderRanking(currentData.opportunities);
+      renderPortfolio(currentData.portfolio);
+    }
+
+    function populateBrands(vehicles) {
+      const select = document.getElementById('brandFilter');
+      const current = select.value;
+      const brands = [...new Set(vehicles.map(v => v.brand))].sort();
+      if (select.options.length <= 1) {
+        brands.forEach(b => {
+          const opt = document.createElement('option');
+          opt.value = b;
+          opt.textContent = b;
+          select.appendChild(opt);
+        });
+        select.value = current;
+      }
+    }
+
+    function renderHeader(stats) {
+      document.getElementById('dbBadge').innerHTML =
+        `<span class="badge badge-blue">Моделей: ${stats.vehicles} | OEM: ${stats.parts}</span> ` +
+        `<span class="badge ${stats.verified_ru > 0 ? 'badge-verified' : 'badge-demo'}">Проверенных замеров: ${stats.verified_ru}</span>`;
+    }
+
+    function renderKpis(p, opps) {
+      const topScore = opps.length ? opps[0].opportunity_score : 0;
+      document.getElementById('kpiGrid').innerHTML = `
+        <div class="kpi"><div class="label">Стартовый бюджет</div><div class="value">${fmtRub(p.total_budget_rub)}</div><div class="sub">Закупка: ${fmtRub(p.allocated_rub)} | Резерв: ${fmtRub(p.safety_reserve_rub)}</div></div>
+        <div class="kpi"><div class="label">Ожидаемая чистая прибыль (1 цикл)</div><div class="value text-green">${fmtRub(p.expected_net_profit_rub)}</div><div class="sub">Выручка: ${fmtRub(p.expected_revenue_rub)}</div></div>
+        <div class="kpi"><div class="label">Blended ROI портфеля</div><div class="value ${p.blended_roi_pct >= 50 ? 'text-green' : 'text-amber'}">${p.blended_roi_pct.toFixed(1)}%</div><div class="sub">Партия: ${p.total_units} шт. / ${p.total_weight_kg.toFixed(1)} кг</div></div>
+        <div class="kpi"><div class="label">Найдено позиций / Лучший Score</div><div class="value">${opps.length} / ${topScore}</div><div class="sub">Лимит рекламы Авито: ${fmtRub(p.marketing_reserve_rub)}</div></div>
+      `;
+    }
+
+    function renderRanking(opps) {
+      const tbody = document.getElementById('rankingBody');
+      tbody.innerHTML = opps.map((o, idx) => {
+        const e = o.economics;
+        const l = o.liquidity;
+        const isVerified = o.ru_snapshot.data_quality !== 'demo_seed' && o.cn_quote.data_quality !== 'demo_seed';
+        const roiClass = e.roi_pct >= 50 ? 'text-green' : (e.roi_pct >= 25 ? 'text-amber' : 'text-red');
+        const warns = o.warnings.filter(w => !w.startsWith('DEMO_DATA')).slice(0, 2)
+          .map(w => `<span class="badge badge-red">${w}</span>`).join('');
+        return `
+          <tr>
+            <td><strong>${o.opportunity_score}</strong><br><span class="badge ${isVerified ? 'badge-verified' : 'badge-demo'}">${isVerified ? 'VERIFIED' : 'DEMO'}</span></td>
+            <td><strong>${o.vehicle.brand} ${o.vehicle.model}</strong><br><span class="oem-code">${o.part.oem_number}</span></td>
+            <td>${o.part.name_ru}<br><span class="cn-query" title="Скопировать запрос для 1688/Taobao" onclick="navigator.clipboard.writeText('${o.part.name_cn.replace(/'/g, '')}')">🇨🇳 ${o.part.name_cn || '—'}</span><div class="warn-list">${warns}</div></td>
+            <td class="num">¥${o.cn_quote.unit_price_cny}<br><span style="color:var(--muted);font-size:11px;">${o.cn_quote.source}</span></td>
+            <td class="num">${e.chargeable_weight_kg} кг<br><span style="color:var(--muted);font-size:11px;">факт ${e.actual_weight_kg}</span></td>
+            <td class="num">${fmtRub(e.landed_cost_rub)}</td>
+            <td class="num">${fmtRub(e.expected_sell_price_rub)}</td>
+            <td class="num ${roiClass}"><strong>${fmtRub(e.net_profit_rub)}</strong></td>
+            <td class="num ${roiClass}"><strong>${e.roi_pct}%</strong></td>
+            <td class="num">${l.liquidity_score}<br><span style="color:var(--muted);font-size:11px;">${o.ru_snapshot.listings_in_stock} нал / ${o.ru_snapshot.listings_on_order} зак</span></td>
+            <td><button class="btn-ghost" onclick="openDetail(${idx})">Разбор</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderPortfolio(p) {
+      document.getElementById('portfolioSplit').textContent =
+        `Лимит закупки: ${fmtRub(p.purchasing_cap_rub)} | Использовано: ${fmtRub(p.allocated_rub)} | Реклама: ${fmtRub(p.marketing_reserve_rub)} | Подушка: ${fmtRub(p.safety_reserve_rub)}`;
+      document.getElementById('portfolioBody').innerHTML = p.items.map(i => `
+        <tr>
+          <td><strong>${i.vehicle_label}</strong></td>
+          <td class="oem-code">${i.oem_number}</td>
+          <td>${i.part_name_ru}</td>
+          <td class="num"><strong>${i.qty} шт.</strong></td>
+          <td class="num">${fmtRub(i.unit_landed_cost_rub)}</td>
+          <td class="num">${fmtRub(i.total_landed_cost_rub)}</td>
+          <td class="num text-green"><strong>${fmtRub(i.expected_net_profit_rub)}</strong></td>
+          <td class="num text-green">${i.roi_pct}%</td>
+          <td class="num">~${i.avg_days_to_sell} дн.</td>
+          <td class="num">${i.total_weight_kg} кг</td>
+        </tr>
+      `).join('');
+    }
+
+    function openDetail(idx) {
+      const o = currentData.opportunities[idx];
+      const e = o.economics;
+      document.getElementById('modalTitle').textContent = `${o.vehicle.brand} ${o.vehicle.model} — ${o.part.name_ru} (${o.part.oem_number})`;
+      document.getElementById('modalContent').innerHTML = `
+        <div class="breakdown-row"><span>Закупка в Китае (¥${o.cn_quote.unit_price_cny})</span><span>${fmtRub(e.goods_cost_rub)}</span></div>
+        <div class="breakdown-row"><span>Доставка по Китаю (¥${o.cn_quote.domestic_shipping_cny})</span><span>${fmtRub(e.domestic_shipping_rub)}</span></div>
+        <div class="breakdown-row"><span>Комиссия байера</span><span>${fmtRub(e.buyer_fee_rub)}</span></div>
+        <div class="breakdown-row"><span>Международная доставка (${e.chargeable_weight_kg} кг расч. / ${e.actual_weight_kg} кг факт)</span><span>${fmtRub(e.international_freight_rub)}</span></div>
+        <div class="breakdown-row"><span>Страховка груза</span><span>${fmtRub(e.insurance_rub)}</span></div>
+        <div class="breakdown-row"><span>Деревянная обрешётка (хрупкое)</span><span>${fmtRub(e.crating_rub)}</span></div>
+        <div class="breakdown-row"><span>Таможня / НДС / брокер (для белой)</span><span>${fmtRub(e.customs_and_vat_rub)}</span></div>
+        <div class="breakdown-row"><span>Забор в Москве (Южные Ворота / ТЯК)</span><span>${fmtRub(e.moscow_pickup_rub)}</span></div>
+        <div class="breakdown-row total"><span>Итого себестоимость в Москве (Landed Cost)</span><span>${fmtRub(e.landed_cost_rub)}</span></div>
+        <div class="breakdown-row"><span>Ожидаемая цена продажи (${currentData.config.sales_channel})</span><span>${fmtRub(e.expected_sell_price_rub)}</span></div>
+        <div class="breakdown-row"><span>Продвижение / канал продаж</span><span>−${fmtRub(e.channel_marketing_rub)}</span></div>
+        <div class="breakdown-row"><span>Налог (${currentData.config.tax_pct}%)</span><span>−${fmtRub(e.tax_rub)}</span></div>
+        <div class="breakdown-row"><span>Резерв на брак / возвраты</span><span>−${fmtRub(e.defect_buffer_rub)}</span></div>
+        <div class="breakdown-row total"><span class="${e.net_profit_rub > 0 ? 'text-green' : 'text-red'}">Чистая прибыль на 1 шт. (ROI ${e.roi_pct}%)</span><span class="${e.net_profit_rub > 0 ? 'text-green' : 'text-red'}">${fmtRub(e.net_profit_rub)}</span></div>
+        <p style="font-size:12px;color:var(--muted);margin-top:12px;"><strong>Заметка:</strong> ${o.part.notes || '—'}</p>
+        <p style="font-size:12px;color:var(--amber);margin-top:6px;">${o.warnings.join(' • ')}</p>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('detailModal').classList.remove('open');
+    }
+
+    document.getElementById('quoteForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const dims = (fd.get('dims') || '20x15x10').split(/[xх*]/i).map(Number);
+      const payload = {
+        brand: fd.get('brand'),
+        model: fd.get('model'),
+        cn_name: fd.get('cn_name'),
+        oem_number: fd.get('oem_number'),
+        name_ru: fd.get('name_ru'),
+        name_cn: fd.get('name_cn'),
+        category: fd.get('category'),
+        condition: fd.get('condition'),
+        ru_median_price_rub: Number(fd.get('ru_median_price_rub')),
+        cn_unit_price_cny: Number(fd.get('cn_unit_price_cny')),
+        weight_kg: Number(fd.get('weight_kg')),
+        length_cm: dims[0] || 20,
+        width_cm: dims[1] || 15,
+        height_cm: dims[2] || 10,
+        listings_in_stock: Number(fd.get('listings_in_stock')),
+        listings_on_order: Number(fd.get('listings_on_order')),
+        avg_views_per_day: Number(fd.get('avg_views_per_day')),
+        is_fragile: fd.get('is_fragile') === '1',
+      };
+      const res = await fetch('/api/quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const msg = document.getElementById('formMsg');
+      if (res.ok) {
+        msg.textContent = 'Сохранено! Пересчитываю рейтинг...';
+        msg.className = 'text-green';
+        e.target.reset();
+        await loadAnalysis();
+      } else {
+        const err = await res.json();
+        msg.textContent = 'Ошибка: ' + (err.error || res.status);
+        msg.className = 'text-red';
+      }
+    });
+
+    loadAnalysis();
+  </script>
+</body>
+</html>

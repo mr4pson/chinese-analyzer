@@ -1,0 +1,24 @@
+{
+  "name": "chinese-analyzer-monorepo",
+  "version": "0.2.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:generate": "npm --workspace=@chinese-analyzer/api run prisma:generate",
+    "db:push": "npm --workspace=@chinese-analyzer/api run prisma:push",
+    "db:migrate": "npm --workspace=@chinese-analyzer/api run prisma:migrate",
+    "db:seed": "npm --workspace=@chinese-analyzer/api run prisma:seed",
+    "build:shared": "npm --workspace=@chinese-analyzer/shared run build",
+    "build:api": "npm --workspace=@chinese-analyzer/api run build",
+    "build:web": "npm --workspace=@chinese-analyzer/web run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "dev:api": "npm --workspace=@chinese-analyzer/api run start:dev",
+    "dev:web": "npm --workspace=@chinese-analyzer/web run start",
+    "test:api": "npm --workspace=@chinese-analyzer/api run test"
+  }
+}

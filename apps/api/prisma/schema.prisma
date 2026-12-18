@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Segment {
+  mass
+  premium
+}
+
+enum PartCategory {
+  optics
+  electronics
+  sensors
+  mirrors
+  body
+  suspension
+  cooling
+  consumables
+}
+
+enum PartCondition {
+  oem_new
+  aftermarket
+  used
+}
+
+enum DataQuality {
+  demo_seed
+  manual_verified
+  api_live
+}
+
+enum StoDemand {
+  low
+  medium
+  high
+}
+
+model Vehicle {
+  id          Int      @id @default(autoincrement())
+  brand       String
+  model       String
+  cnName      String   @map("cn_name")
+  segment     Segment  @default(mass)
+  fleetSizeRf Int      @default(0) @map("fleet_size_rf")
+  avgAgeYears Float    @default(1.5) @map("avg_age_years")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  parts       Part[]
+
+  @@unique([brand, model])
+  @@map("vehicles")
+}
+
+model Part {
+  id           Int               @id @default(autoincrement())
+  vehicleId    Int               @map("vehicle_id")
+  oemNumber    String            @map("oem_number")
+  nameRu       String            @map("name_ru")
+  nameCn       String            @default("") @map("name_cn")
+  category     PartCategory      @default(electronics)
+  weightKg     Float             @map("weight_kg")
+  lengthCm     Float             @map("length_cm")
+  widthCm      Float             @map("width_cm")
+  heightCm     Float             @map("height_cm")
+  isFragile    Boolean           @default(false) @map("is_fragile")
+  b2bStoDemand StoDemand         @default(medium) @map("b2b_sto_demand")
+  crossNumbers String[]          @default([]) @map("cross_numbers")
+  notes        String            @default("")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  vehicle      Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  ruSnapshots  RuMarketSnapshot[]
+  cnQuotes     CnMarketQuote[]
+
+  @@unique([vehicleId, oemNumber])
+  @@index([oemNumber])
+  @@map("parts")
+}
+
+model RuMarketSnapshot {
+  id              Int           @id @default(autoincrement())
+  partId          Int           @map("part_id")
+  source          String        @default("avito")
+  condition       PartCondition @default(oem_new)
+  capturedAt      DateTime      @default(now()) @map("captured_at")
+  medianPriceRub  Float         @map("median_price_rub")
+  minPriceRub     Float         @map("min_price_rub")
+  listingsInStock Int           @default(0) @map("listings_in_stock")
+  listingsOnOrder Int           @default(0) @map("listings_on_order")
+  avgViewsPerDay  Float         @default(0) @map("avg_views_per_day")
+  avgDaysToSell   Float         @default(30) @map("avg_days_to_sell")
+  wordstatMonthly Int           @default(0) @map("wordstat_monthly")
+  dataQuality     DataQuality   @default(demo_seed) @map("data_quality")
+
+  part            Part          @relation(fields: [partId], references: [id], onDelete: Cascade)
+
+  @@index([partId, condition, capturedAt(sort: Desc)])
+  @@map("ru_market_snapshots")
+}
+
+model CnMarketQuote {
+  id                  Int           @id @default(autoincrement())
+  partId              Int           @map("part_id")
+  source              String        @default("1688")
+  condition           PartCondition @default(oem_new)
+  capturedAt          DateTime      @default(now()) @map("captured_at")
+  unitPriceCny        Float         @map("unit_price_cny")
+  domesticShippingCny Float         @default(15) @map("domestic_shipping_cny")
+  moq                 Int           @default(1)
+  sellerRating        Float         @default(4.8) @map("seller_rating")
+  isCompleteAssembly  Boolean       @default(true) @map("is_complete_assembly")
+  url                 String        @default("")
+  dataQuality         DataQuality   @default(demo_seed) @map("data_quality")
+
+  part                Part          @relation(fields: [partId], references: [id], onDelete: Cascade)
+
+  @@index([partId, condition, capturedAt(sort: Desc)])
+  @@map("cn_market_quotes")
+}

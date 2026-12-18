@@ -1,22 +1,22 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.venv/
-venv/
-dist/
-build/
+# Dependencies
+node_modules/
 
-# Local databases & runtime data
-data/*.db
-data/*.sqlite
-data/*.sqlite3
-*.log
+# Build outputs
+dist/
+apps/api/dist/
+apps/web/dist/
+apps/web/.angular/
+packages/shared/dist/
 
 # Environment & secrets
 .env
 .env.local
+apps/api/.env
+
+# Local runtime & logs
+*.log
+npm-debug.log*
+coverage/
 
 # IDE & OS
 .vscode/

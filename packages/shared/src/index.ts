@@ -1,0 +1,265 @@
+export type Segment = 'mass' | 'premium';
+
+export type PartCategory =
+  | 'optics'
+  | 'electronics'
+  | 'sensors'
+  | 'mirrors'
+  | 'body'
+  | 'suspension'
+  | 'cooling'
+  | 'consumables';
+
+export type PartCondition = 'oem_new' | 'aftermarket' | 'used';
+
+export type DataQuality = 'demo_seed' | 'manual_verified' | 'api_live';
+
+export type LogisticsMode = 'cargo_auto' | 'cargo_avia' | 'white';
+
+export type SalesChannel = 'avito_b2c' | 'sto_b2b';
+
+export type StoDemand = 'low' | 'medium' | 'high';
+
+export interface VehicleDto {
+  id: number;
+  brand: string;
+  model: string;
+  cnName: string;
+  segment: Segment;
+  fleetSizeRf: number;
+  avgAgeYears: number;
+}
+
+export interface PartDto {
+  id: number;
+  vehicleId: number;
+  oemNumber: string;
+  nameRu: string;
+  nameCn: string;
+  category: PartCategory;
+  weightKg: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  isFragile: boolean;
+  b2bStoDemand: StoDemand;
+  crossNumbers: string[];
+  notes: string;
+}
+
+export interface RuSnapshotDto {
+  id: number;
+  partId: number;
+  source: string;
+  condition: PartCondition;
+  capturedAt: string;
+  medianPriceRub: number;
+  minPriceRub: number;
+  listingsInStock: number;
+  listingsOnOrder: number;
+  avgViewsPerDay: number;
+  avgDaysToSell: number;
+  wordstatMonthly: number;
+  dataQuality: DataQuality;
+}
+
+export interface CnQuoteDto {
+  id: number;
+  partId: number;
+  source: string;
+  condition: PartCondition;
+  capturedAt: string;
+  unitPriceCny: number;
+  domesticShippingCny: number;
+  moq: number;
+  sellerRating: number;
+  isCompleteAssembly: boolean;
+  url: string;
+  dataQuality: DataQuality;
+}
+
+export interface EconomicsConfigDto {
+  cnyRubRate: number;
+  usdRubRate: number;
+  logisticsMode: LogisticsMode;
+  cargoRateUsdPerKg: number;
+  aviaRateUsdPerKg: number;
+  volumetricFactorKgPerM3: number;
+  buyerFeePct: number;
+  insurancePct: number;
+  cratingFeeUsdFragile: number;
+  moscowPickupRub: number;
+  whiteFreightUsdPerKg: number;
+  whiteDutyPct: number;
+  whiteVatPct: number;
+  whiteBrokerRubPerUnit: number;
+  salesChannel: SalesChannel;
+  avitoAdPct: number;
+  stoAdPct: number;
+  stoDiscountPct: number;
+  taxPct: number;
+  defectBufferPct: number;
+  totalBudgetRub: number;
+}
+
+export const DEFAULT_ECONOMICS_CONFIG: EconomicsConfigDto = {
+  cnyRubRate: 13.8,
+  usdRubRate: 98.0,
+  logisticsMode: 'cargo_auto',
+  cargoRateUsdPerKg: 4.6,
+  aviaRateUsdPerKg: 11.5,
+  volumetricFactorKgPerM3: 180.0,
+  buyerFeePct: 5.0,
+  insurancePct: 2.0,
+  cratingFeeUsdFragile: 14.0,
+  moscowPickupRub: 350.0,
+  whiteFreightUsdPerKg: 3.2,
+  whiteDutyPct: 5.0,
+  whiteVatPct: 20.0,
+  whiteBrokerRubPerUnit: 1800.0,
+  salesChannel: 'avito_b2c',
+  avitoAdPct: 6.0,
+  stoAdPct: 1.5,
+  stoDiscountPct: 12.0,
+  taxPct: 6.0,
+  defectBufferPct: 5.0,
+  totalBudgetRub: 300_000,
+};
+
+export interface UnitEconomicsResultDto {
+  goodsCostRub: number;
+  domesticShippingRub: number;
+  buyerFeeRub: number;
+  actualWeightKg: number;
+  volumetricWeightKg: number;
+  chargeableWeightKg: number;
+  internationalFreightRub: number;
+  insuranceRub: number;
+  cratingRub: number;
+  customsAndVatRub: number;
+  moscowPickupRub: number;
+  landedCostRub: number;
+  expectedSellPriceRub: number;
+  channelMarketingRub: number;
+  taxRub: number;
+  defectBufferRub: number;
+  netProfitRub: number;
+  roiPct: number;
+  marginPct: number;
+  profitPerKgRub: number;
+}
+
+export interface LiquidityResultDto {
+  viewsScore: number;
+  deficitScore: number;
+  turnoverScore: number;
+  demandScore: number;
+  deficitRatio: number;
+  liquidityScore: number;
+}
+
+export interface PartOpportunityDto {
+  part: PartDto;
+  vehicle: VehicleDto;
+  ruSnapshot: RuSnapshotDto;
+  cnQuote: CnQuoteDto;
+  economics: UnitEconomicsResultDto;
+  liquidity: LiquidityResultDto;
+  capitalFitScore: number;
+  logisticsSafetyScore: number;
+  opportunityScore: number;
+  warnings: string[];
+}
+
+export interface PortfolioItemDto {
+  oemNumber: string;
+  vehicleLabel: string;
+  partNameRu: string;
+  category: PartCategory;
+  condition: PartCondition;
+  qty: number;
+  unitLandedCostRub: number;
+  totalLandedCostRub: number;
+  expectedRevenueRub: number;
+  expectedNetProfitRub: number;
+  roiPct: number;
+  liquidityScore: number;
+  opportunityScore: number;
+  avgDaysToSell: number;
+  totalWeightKg: number;
+  dataQuality: DataQuality;
+}
+
+export interface PortfolioPlanDto {
+  totalBudgetRub: number;
+  purchasingCapRub: number;
+  marketingReserveRub: number;
+  safetyReserveRub: number;
+  allocatedRub: number;
+  unallocatedPurchasingRub: number;
+  expectedRevenueRub: number;
+  expectedNetProfitRub: number;
+  blendedRoiPct: number;
+  totalUnits: number;
+  totalWeightKg: number;
+  items: PortfolioItemDto[];
+}
+
+export interface DbStatsDto {
+  vehicles: number;
+  parts: number;
+  ruSnapshots: number;
+  cnQuotes: number;
+  verifiedRu: number;
+  verifiedCn: number;
+}
+
+export interface AnalyzeResponseDto {
+  stats: DbStatsDto;
+  config: EconomicsConfigDto;
+  vehicles: Array<{ brand: string; model: string; cnName: string }>;
+  opportunities: PartOpportunityDto[];
+  portfolio: PortfolioPlanDto;
+}
+
+export interface CreateQuotePayloadDto {
+  brand: string;
+  model: string;
+  cnName?: string;
+  segment?: Segment;
+  fleetSizeRf?: number;
+  avgAgeYears?: number;
+  oemNumber: string;
+  nameRu: string;
+  nameCn?: string;
+  category?: PartCategory;
+  condition?: PartCondition;
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  isFragile?: boolean;
+  b2bStoDemand?: StoDemand;
+  notes?: string;
+  ruSource?: string;
+  ruMedianPriceRub: number;
+  ruMinPriceRub?: number;
+  listingsInStock?: number;
+  listingsOnOrder?: number;
+  avgViewsPerDay?: number;
+  avgDaysToSell?: number;
+  wordstatMonthly?: number;
+  cnSource?: string;
+  cnUnitPriceCny: number;
+  cnDomesticShippingCny?: number;
+  moq?: number;
+  sellerRating?: number;
+  cnUrl?: string;
+}
+
+export interface ParsedListingSignalsDto {
+  extractedOems: string[];
+  detectedCondition: PartCondition;
+  isCompleteAssembly: boolean;
+  trapReason: string | null;
+}

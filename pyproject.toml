@@ -26,4 +26,4 @@ dev = [
 chinese-analyzer = "chinese_analyzer.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+include = ["chinese_analyzer*"]

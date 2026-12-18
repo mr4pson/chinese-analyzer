@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   Param,
   ParseIntPipe,
   Patch,
@@ -92,7 +91,6 @@ export class OperationsController {
   }
 
   @Get('export/buyer-order')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportBuyerOrder(
     @Res() res: Response,
     @Query('batchId') batchIdRaw?: string,
@@ -109,12 +107,12 @@ export class OperationsController {
       cnyRate: cnyRate && Number.isFinite(cnyRate) ? cnyRate : undefined,
     });
 
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);
   }
 
   @Get('export/sto-pricelist')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportStoPricelist(
     @Res() res: Response,
     @Query('includeInTransit') includeInTransitRaw?: string,
@@ -122,6 +120,7 @@ export class OperationsController {
     const includeInTransit = includeInTransitRaw !== '0';
     const { csv } =
       await this.operationsService.generateStoPriceList(includeInTransit);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
       'attachment; filename="sto-pricelist-moscow.csv"',

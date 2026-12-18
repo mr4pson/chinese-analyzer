@@ -33,21 +33,33 @@ export class AnalyticsService {
   ) {}
 
   async getStats(): Promise<DbStatsDto> {
-    const [vehicles, parts, ruSnapshots, cnQuotes, verifiedRu, verifiedCn] =
-      await Promise.all([
-        this.prisma.vehicle.count(),
-        this.prisma.part.count(),
-        this.prisma.ruMarketSnapshot.count(),
-        this.prisma.cnMarketQuote.count(),
-        this.prisma.ruMarketSnapshot.count({
-          where: { dataQuality: { not: 'demo_seed' } },
-        }),
-        this.prisma.cnMarketQuote.count({
-          where: { dataQuality: { not: 'demo_seed' } },
-        }),
-      ]);
-
-    return { vehicles, parts, ruSnapshots, cnQuotes, verifiedRu, verifiedCn };
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        vehicles: number;
+        parts: number;
+        ru_snapshots: number;
+        cn_quotes: number;
+        verified_ru: number;
+        verified_cn: number;
+      }>
+    >`
+      SELECT
+        (SELECT COUNT(*)::int FROM vehicles) AS vehicles,
+        (SELECT COUNT(*)::int FROM parts) AS parts,
+        (SELECT COUNT(*)::int FROM ru_market_snapshots) AS ru_snapshots,
+        (SELECT COUNT(*)::int FROM cn_market_quotes) AS cn_quotes,
+        (SELECT COUNT(*)::int FROM ru_market_snapshots WHERE data_quality <> 'demo_seed') AS verified_ru,
+        (SELECT COUNT(*)::int FROM cn_market_quotes WHERE data_quality <> 'demo_seed') AS verified_cn
+    `;
+    const r = rows[0];
+    return {
+      vehicles: Number(r?.vehicles ?? 0),
+      parts: Number(r?.parts ?? 0),
+      ruSnapshots: Number(r?.ru_snapshots ?? 0),
+      cnQuotes: Number(r?.cn_quotes ?? 0),
+      verifiedRu: Number(r?.verified_ru ?? 0),
+      verifiedCn: Number(r?.verified_cn ?? 0),
+    };
   }
 
   async analyze(query: AnalyzeQueryDto): Promise<AnalyzeResponseDto> {
@@ -67,44 +79,41 @@ export class AnalyticsService {
     const verifiedOnly =
       query.verifiedOnly === '1' || query.verifiedOnly === 'true';
 
-    const [stats, vehiclesRows, partsRows] = await Promise.all([
-      this.getStats(),
-      this.prisma.vehicle.findMany({
-        orderBy: [{ brand: 'asc' }, { model: 'asc' }],
-      }),
-      this.prisma.part.findMany({
-        where: {
-          ...(query.category
-            ? { category: query.category as PartCategory }
-            : {}),
-          ...(query.brand
-            ? {
-                vehicle: {
-                  brand: { equals: query.brand, mode: 'insensitive' },
-                },
-              }
-            : {}),
+    // Run sequentially on 1 connection to avoid exhausting the Prisma connection pool
+    const stats = await this.getStats();
+    const vehiclesRows = await this.prisma.vehicle.findMany({
+      orderBy: [{ brand: 'asc' }, { model: 'asc' }],
+    });
+    const partsRows = await this.prisma.part.findMany({
+      where: {
+        ...(query.category ? { category: query.category as PartCategory } : {}),
+        ...(query.brand
+          ? {
+              vehicle: {
+                brand: { equals: query.brand, mode: 'insensitive' },
+              },
+            }
+          : {}),
+      },
+      include: {
+        vehicle: true,
+        ruSnapshots: {
+          where: verifiedOnly
+            ? { dataQuality: { in: ['manual_verified', 'api_live'] } }
+            : undefined,
+          orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
         },
-        include: {
-          vehicle: true,
-          ruSnapshots: {
-            where: verifiedOnly
+        cnQuotes: {
+          where: {
+            isCompleteAssembly: true,
+            ...(verifiedOnly
               ? { dataQuality: { in: ['manual_verified', 'api_live'] } }
-              : undefined,
-            orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
+              : {}),
           },
-          cnQuotes: {
-            where: {
-              isCompleteAssembly: true,
-              ...(verifiedOnly
-                ? { dataQuality: { in: ['manual_verified', 'api_live'] } }
-                : {}),
-            },
-            orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
-          },
+          orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
         },
-      }),
-    ]);
+      },
+    });
 
     const pairs: MarketPairInput[] = [];
 

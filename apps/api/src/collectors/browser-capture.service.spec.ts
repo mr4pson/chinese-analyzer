@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BrowserCaptureService } from './browser-capture.service';
+import {
+  BrowserCaptureService,
+  estimateTurnoverFromDiff,
+  extractListingId,
+} from './browser-capture.service';
 import { OemTextParserService } from './oem-text-parser.service';
 
 describe('BrowserCaptureService', () => {
@@ -41,5 +45,44 @@ describe('BrowserCaptureService', () => {
     expect(cleaned.medianPrice).toBe(680);
     expect(cleaned.minPrice).toBe(620);
     expect(cleaned.dominantCondition).toBe('used');
+  });
+
+  it('extracts Avito listing IDs from externalId or URL and estimates turnover from disappeared listings', () => {
+    expect(
+      extractListingId(
+        undefined,
+        'https://www.avito.ru/moskva/zapchasti_i_aksessuary/kamera_geely_monjaro_4198234567?context=H4sI',
+      ),
+    ).toBe('4198234567');
+    expect(extractListingId('7771234567', '')).toBe('7771234567');
+
+    const now = new Date('2026-12-18T12:00:00Z');
+    const fourDaysAgo = new Date('2026-12-14T12:00:00Z');
+    // 2 of 6 listings disappeared in 4 days -> avg turnover ~ 4 * (6/2) = 12 days
+    const fastDiff = estimateTurnoverFromDiff(
+      ['1001', '1002', '1003', '1004', '1005', '1006'],
+      fourDaysAgo,
+      ['1001', '1003', '1005', '1006', '1009'],
+      now,
+    );
+    expect(fastDiff).toEqual({
+      disappearedListings: 2,
+      trackedDays: 4,
+      estimatedDaysToSell: 12,
+    });
+
+    // 0 disappeared after 10 days -> slow-moving penalty (~30 days)
+    const tenDaysAgo = new Date('2026-12-08T12:00:00Z');
+    const slowDiff = estimateTurnoverFromDiff(
+      ['1001', '1002', '1003'],
+      tenDaysAgo,
+      ['1001', '1002', '1003'],
+      now,
+    );
+    expect(slowDiff).toEqual({
+      disappearedListings: 0,
+      trackedDays: 10,
+      estimatedDaysToSell: 30,
+    });
   });
 });

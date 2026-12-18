@@ -60,6 +60,8 @@ export interface RuSnapshotDto {
   avgViewsPerDay: number;
   avgDaysToSell: number;
   wordstatMonthly: number;
+  demandVerified?: boolean;
+  trackedListingCount?: number;
   dataQuality: DataQuality;
 }
 
@@ -303,6 +305,7 @@ export interface CapturedListingItemDto {
   inStock?: boolean;
   deliveryDays?: number;
   viewsToday?: number;
+  externalId?: string;
   url?: string;
 }
 
@@ -339,6 +342,9 @@ export interface BrowserCaptureResultDto {
   listingsInStock: number;
   listingsOnOrder: number;
   avgViewsPerDay: number | null;
+  disappearedListings?: number;
+  trackedDays?: number;
+  estimatedDaysToSell?: number;
   message: string;
 }
 
@@ -376,6 +382,7 @@ export interface DiscoverAvitoItemDto {
   price: number;
   condition?: PartCondition;
   inStock?: boolean;
+  externalId?: string;
   url?: string;
 }
 
@@ -446,6 +453,34 @@ export interface Select1688SkuPayloadDto {
   condition: PartCondition;
   url: string;
   specText?: string;
+}
+
+export interface UpdateLiquidityPayloadDto {
+  avgViewsPerDay?: number;
+  avgDaysToSell?: number;
+  wordstatMonthly?: number;
+  b2bStoDemand?: StoDemand;
+  fleetSizeRf?: number;
+  condition?: PartCondition;
+}
+
+export interface UpdateLiquidityResultDto {
+  updated: boolean;
+  partId: number;
+  snapshotId: number;
+  demandVerified: boolean;
+  avgViewsPerDay: number;
+  avgDaysToSell: number;
+  wordstatMonthly: number;
+  b2bStoDemand: StoDemand;
+  fleetSizeRf: number;
+}
+
+export interface RecordViewsSignalPayloadDto {
+  oemNumber: string;
+  viewsToday: number;
+  totalViews?: number;
+  condition?: PartCondition;
 }
 
 // --- Operations / Mini-ERP (Batches, Moscow Inventory, Sales & Realized P&L) ---

@@ -35,6 +35,10 @@ export class DiscoverAvitoItemInputDto {
 
   @IsOptional()
   @IsString()
+  externalId?: string;
+
+  @IsOptional()
+  @IsString()
   url?: string;
 }
 

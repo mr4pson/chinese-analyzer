@@ -21,6 +21,7 @@ import {
   PurchaseBatchDto,
   RecentCaptureItemDto,
   SalesChannel,
+  StoDemand,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import {
@@ -51,6 +52,21 @@ export class AppComponent implements OnInit {
   readonly item1688Detail = signal<Item1688DetailDto | null>(null);
   readonly loading1688Detail = signal<boolean>(false);
   readonly copiedToast = signal<string | null>(null);
+  readonly savingLiquidity = signal(false);
+
+  liquidityForm: {
+    avgViewsPerDay: number;
+    avgDaysToSell: number;
+    wordstatMonthly: number;
+    b2bStoDemand: StoDemand;
+    fleetSizeRf: number;
+  } = {
+    avgViewsPerDay: 15,
+    avgDaysToSell: 14,
+    wordstatMonthly: 350,
+    b2bStoDemand: 'high',
+    fleetSizeRf: 25_000,
+  };
 
   // Operations / Mini-ERP state
   readonly opsData = signal<OperationsOverviewDto | null>(null);
@@ -731,7 +747,47 @@ export class AppComponent implements OnInit {
   openDetail(opp: PartOpportunityDto): void {
     this.item1688Detail.set(null);
     this.loading1688Detail.set(false);
+    this.liquidityForm = {
+      avgViewsPerDay: opp.ruSnapshot.avgViewsPerDay,
+      avgDaysToSell: opp.ruSnapshot.avgDaysToSell,
+      wordstatMonthly: opp.ruSnapshot.wordstatMonthly,
+      b2bStoDemand: opp.part.b2bStoDemand,
+      fleetSizeRf: opp.vehicle.fleetSizeRf,
+    };
     this.selectedOpportunity.set(opp);
+  }
+
+  saveLiquidity(opp: PartOpportunityDto): void {
+    this.savingLiquidity.set(true);
+    this.api
+      .updatePartLiquidity(opp.part.id, {
+        avgViewsPerDay: Number(this.liquidityForm.avgViewsPerDay),
+        avgDaysToSell: Number(this.liquidityForm.avgDaysToSell),
+        wordstatMonthly: Number(this.liquidityForm.wordstatMonthly),
+        b2bStoDemand: this.liquidityForm.b2bStoDemand,
+        fleetSizeRf: Number(this.liquidityForm.fleetSizeRf),
+        condition: opp.ruSnapshot.condition,
+      })
+      .subscribe({
+        next: () => {
+          this.savingLiquidity.set(false);
+          this.copiedToast.set(
+            `Живой спрос для ${opp.part.oemNumber} сохранён — Score пересчитан!`,
+          );
+          setTimeout(() => this.copiedToast.set(null), 3500);
+          this.closeDetail();
+          this.loadAnalysis();
+        },
+        error: () => {
+          this.savingLiquidity.set(false);
+          this.copiedToast.set('Не удалось сохранить параметры спроса.');
+          setTimeout(() => this.copiedToast.set(null), 3000);
+        },
+      });
+  }
+
+  wordstatSearchUrl(query: string): string {
+    return `https://wordstat.yandex.ru/?words=${encodeURIComponent(query)}`;
   }
 
   closeDetail(): void {

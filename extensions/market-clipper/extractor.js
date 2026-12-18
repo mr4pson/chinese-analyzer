@@ -156,6 +156,16 @@ function extractPageMarketData() {
   let warning = '';
   let ignoredSimilarCount = 0;
   let ignoredSpamCount = 0;
+  let isItemPage = false;
+  let itemViewsToday = null;
+  let itemTotalViews = null;
+
+  function extractAvitoId(card, itemUrl) {
+    const attrId = card?.getAttribute?.('data-item-id');
+    if (attrId && /^\d{7,14}$/.test(attrId.trim())) return attrId.trim();
+    const m = String(itemUrl || '').match(/_(\d{7,14})(?:[/?#]|$)/);
+    return m ? m[1] : undefined;
+  }
 
   const sp = new URLSearchParams(location.search);
   query = sp.get('q') || sp.get('keywords') || sp.get('keyword') || '';
@@ -254,6 +264,7 @@ function extractPageMarketData() {
           condition = 'oem_new';
         }
 
+        const itemUrl = linkEl?.href || url;
         items.push({
           title,
           snippet,
@@ -261,7 +272,8 @@ function extractPageMarketData() {
           currency: 'RUB',
           condition,
           inStock: !isOnOrder,
-          url: linkEl?.href || url,
+          externalId: extractAvitoId(card, itemUrl),
+          url: itemUrl,
         });
       });
 
@@ -273,15 +285,49 @@ function extractPageMarketData() {
           `Найдено ${ignoredSpamCount} объявлений-заглушек («Запчасти ...» / «уточняйте цену»), все они отброшены. Реальных карточек этого товара нет.`;
       }
     } else {
+      isItemPage = true;
       const title = (document.querySelector('h1[data-marker="item-view/title-info"], h1')?.textContent || '').trim();
       const priceEl = document.querySelector('[data-marker="item-view/item-price"], [itemprop="price"]');
       const price = priceEl?.getAttribute('content')
         ? parseNumber(priceEl.getAttribute('content'))
         : parseNumber(priceEl?.textContent || '');
+      const totalEl = document.querySelector('[data-marker="item-view/total-views"]');
       const todayEl = document.querySelector('[data-marker="item-view/today-views"]');
-      const viewsToday = todayEl ? parseNumber(todayEl.textContent) : undefined;
-      const bodyText = (document.body?.innerText || '').slice(0, 1500);
+      const statsText = (
+        (totalEl?.parentElement?.innerText || '') +
+        ' ' +
+        (todayEl?.innerText || '')
+      ).trim();
+
+      if (totalEl) {
+        const parsedTotal = parseNumber(totalEl.textContent);
+        if (parsedTotal > 0) itemTotalViews = parsedTotal;
+      }
+
+      if (todayEl) {
+        itemViewsToday = parseNumber(todayEl.textContent);
+      } else {
+        const todayMatch =
+          statsText.match(/\+\s*(\d+)\s*сегодня/i) ||
+          (document.body?.innerText || '').slice(0, 4000).match(/\(\+\s*(\d+)\s*сегодня\)/i);
+        if (todayMatch) {
+          itemViewsToday = parseInt(todayMatch[1], 10);
+        } else if (totalEl) {
+          itemViewsToday = 0;
+        }
+      }
+
+      const paramsText = (document.querySelector('[data-marker="item-view/item-params"]')?.innerText || '').toLowerCase();
+      const descText = (document.querySelector('[data-marker="item-view/item-description"]')?.innerText || '').slice(0, 1200);
+      const bodyText = `${title} ${paramsText} ${descText}`.trim() || (document.body?.innerText || '').slice(0, 1500);
       const isOnOrder = bodyText.toLowerCase().includes('под заказ') || bodyText.toLowerCase().includes('из китая');
+
+      let condition = undefined;
+      if (/(?:^|[\s•·|,/(])б[\s./\\-]?у(?:$|[\s•·|,/)])/i.test(paramsText) || paramsText.includes('бывш')) {
+        condition = 'used';
+      } else if (paramsText.includes('новое')) {
+        condition = 'oem_new';
+      }
 
       if (title && price >= 50 && !isAvitoStorefrontSpam(title, bodyText)) {
         items.push({
@@ -289,8 +335,10 @@ function extractPageMarketData() {
           snippet: bodyText.slice(0, 320),
           price,
           currency: 'RUB',
+          condition,
           inStock: !isOnOrder,
-          viewsToday: Number.isFinite(viewsToday) && viewsToday > 0 ? viewsToday : undefined,
+          viewsToday: itemViewsToday !== null ? itemViewsToday : undefined,
+          externalId: extractAvitoId(null, url),
           url,
         });
       }
@@ -416,12 +464,15 @@ function extractPageMarketData() {
   }
 
   const queryOems = extractAllOems(query);
-  const detectedOem = queryOems[0] || '';
+  let detectedOem = queryOems[0] || '';
 
   const uniqueOemsSet = new Set();
   for (const it of items) {
     const found = extractAllOems(`${it.title} ${it.snippet || ''}`);
     if (found.length > 0) uniqueOemsSet.add(found[0]);
+  }
+  if (!detectedOem && isItemPage && uniqueOemsSet.size > 0) {
+    detectedOem = Array.from(uniqueOemsSet)[0];
   }
 
   const guessed = guessBrandModel(query || document.title);
@@ -438,6 +489,9 @@ function extractPageMarketData() {
     guessedModel: guessed.model,
     ignoredSimilarCount,
     ignoredSpamCount,
+    isItemPage,
+    itemViewsToday,
+    itemTotalViews,
     warning,
     items: items.slice(0, 60),
   };

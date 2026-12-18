@@ -24,6 +24,8 @@ import {
   Select1688SkuPayloadDto,
   SyncRunResultDto,
   UpdateBatchPayloadDto,
+  UpdateLiquidityPayloadDto,
+  UpdateLiquidityResultDto,
 } from '@chinese-analyzer/shared';
 
 export interface AnalyzeFilters {
@@ -129,6 +131,16 @@ export class AnalyzerApiService {
   deletePart(partId: number): Observable<{ deleted: boolean }> {
     return this.http.delete<{ deleted: boolean }>(
       `/api/collectors/parts/${partId}`,
+    );
+  }
+
+  updatePartLiquidity(
+    partId: number,
+    payload: UpdateLiquidityPayloadDto,
+  ): Observable<UpdateLiquidityResultDto> {
+    return this.http.patch<UpdateLiquidityResultDto>(
+      `/api/collectors/parts/${partId}/liquidity`,
+      payload,
     );
   }
 

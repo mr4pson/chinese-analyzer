@@ -185,6 +185,8 @@ export class AnalyticsService {
           avgViewsPerDay: bestRu.avgViewsPerDay,
           avgDaysToSell: bestRu.avgDaysToSell,
           wordstatMonthly: bestRu.wordstatMonthly,
+          demandVerified: bestRu.demandVerified,
+          trackedListingCount: bestRu.listingIds.length,
           dataQuality: bestRu.dataQuality,
         };
         const cnQuote: CnQuoteDto = {
@@ -303,6 +305,11 @@ export class AnalyticsService {
           avgViewsPerDay: dto.avgViewsPerDay ?? 18,
           avgDaysToSell: dto.avgDaysToSell ?? 14,
           wordstatMonthly: dto.wordstatMonthly ?? 350,
+          demandVerified: Boolean(
+            dto.avgViewsPerDay !== undefined ||
+              dto.wordstatMonthly !== undefined ||
+              dto.avgDaysToSell !== undefined,
+          ),
           dataQuality: 'manual_verified',
         },
       }),

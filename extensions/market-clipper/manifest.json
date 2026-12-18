@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chinese Auto Parts Analyzer Clipper",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "1-клик снятие цен, наличия и OEM с Авито, ZZAP, 1688, Taobao и Xianyu в локальный или удалённый сервер Analyzer.",
   "permissions": [
     "activeTab",

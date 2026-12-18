@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -19,7 +20,9 @@ import {
   PartCondition,
   PartLookupDto,
   RecentCaptureItemDto,
+  StoDemand,
   SyncRunResultDto,
+  UpdateLiquidityResultDto,
 } from '@chinese-analyzer/shared';
 import {
   IsIn,
@@ -69,6 +72,66 @@ class Select1688SkuDto {
   @IsOptional()
   @IsString()
   specText?: string;
+}
+
+class UpdateLiquidityDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(500)
+  avgViewsPerDay?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(180)
+  avgDaysToSell?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(1_000_000)
+  wordstatMonthly?: number;
+
+  @IsOptional()
+  @IsIn(['low', 'medium', 'high'])
+  b2bStoDemand?: StoDemand;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(100)
+  @Max(5_000_000)
+  fleetSizeRf?: number;
+
+  @IsOptional()
+  @IsIn(['oem_new', 'aftermarket', 'used'])
+  condition?: PartCondition;
+}
+
+class RecordViewsSignalDto {
+  @IsString()
+  @IsNotEmpty()
+  oemNumber: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(500)
+  viewsToday: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  totalViews?: number;
+
+  @IsOptional()
+  @IsIn(['oem_new', 'aftermarket', 'used'])
+  condition?: PartCondition;
 }
 
 @Controller('api/collectors')
@@ -188,6 +251,21 @@ export class CollectorsController {
     @Body() dto: Select1688SkuDto,
   ): Promise<{ saved: boolean; quoteId: number }> {
     return this.tmapi1688.saveSelectedSkuQuote(partId, dto);
+  }
+
+  @Patch('parts/:partId/liquidity')
+  async updatePartLiquidity(
+    @Param('partId', ParseIntPipe) partId: number,
+    @Body() dto: UpdateLiquidityDto,
+  ): Promise<UpdateLiquidityResultDto> {
+    return this.browserCapture.updatePartLiquidity(partId, dto);
+  }
+
+  @Post('liquidity-signal')
+  async recordViewsSignal(
+    @Body() dto: RecordViewsSignalDto,
+  ): Promise<UpdateLiquidityResultDto> {
+    return this.browserCapture.recordViewsSignal(dto);
   }
 
   @Delete('parts/:partId')

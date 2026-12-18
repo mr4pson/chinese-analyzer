@@ -127,7 +127,9 @@ async function init() {
     if (extracted.ignoredSimilarCount > 0) {
       extraHtml += `<div class="row"><span class="muted">Отброшено «Похожих»:</span><span class="amber">${extracted.ignoredSimilarCount}</span></div>`;
     }
-    if (extracted.source === 'avito') {
+    if (extracted.source === 'avito' && extracted.isItemPage) {
+      extraHtml += `<div class="row"><span class="muted">Просмотров сегодня / всего:</span><strong class="green">${extracted.itemViewsToday !== null ? '+' + extracted.itemViewsToday : '—'} / ${extracted.itemTotalViews ?? '—'}</strong></div>`;
+    } else if (extracted.source === 'avito') {
       extraHtml += `<div class="row"><span class="muted">Уникальных реальных OEM:</span><strong class="green">${extracted.uniqueOemsCount || 0}</strong></div>`;
     }
     if (extracted.warning) {
@@ -157,12 +159,23 @@ async function init() {
     document.getElementById('sendBtn').disabled = extracted.items.length === 0;
     document.getElementById('discoverBtn').disabled = extracted.items.length === 0;
 
-    if (extracted.source === 'avito') {
+    const viewsSignalBox = document.getElementById('viewsSignalBox');
+    if (extracted.source === 'avito' && extracted.isItemPage) {
+      viewsSignalBox.style.display = 'block';
+      document.getElementById('viewsOemInput').value = extracted.detectedOem || '';
+      if (extracted.itemViewsToday !== null && extracted.itemViewsToday !== undefined) {
+        document.getElementById('viewsTodayInput').value = String(extracted.itemViewsToday);
+      }
+      modeBar.style.display = 'none';
+      setMode('single');
+    } else if (extracted.source === 'avito') {
+      viewsSignalBox.style.display = 'none';
       modeBar.style.display = 'grid';
       // Auto-select Discovery if searching by brand/model words (no exact OEM in query)
       const autoDiscover = !extracted.detectedOem && extracted.uniqueOemsCount > 0;
       setMode(autoDiscover ? 'discover' : 'single');
     } else {
+      viewsSignalBox.style.display = 'none';
       modeBar.style.display = 'none';
       setMode('single');
     }
@@ -181,7 +194,12 @@ document.getElementById('toggleSettingsBtn').addEventListener('click', () => {
 });
 
 document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
-  const urlVal = document.getElementById('serverUrlInput').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:3000';
+  let rawUrl = document.getElementById('serverUrlInput').value.trim().replace(/\/$/, '');
+  if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
+    rawUrl = `http://${rawUrl}`;
+  }
+  const urlVal = rawUrl || 'http://127.0.0.1:3000';
+  document.getElementById('serverUrlInput').value = urlVal;
   const keyVal = document.getElementById('accessKeyInput').value.trim();
   API_BASE = urlVal;
   ACCESS_KEY = keyVal;
@@ -236,7 +254,47 @@ document.getElementById('sendBtn').addEventListener('click', async () => {
       statusMsg.innerHTML = `<span class="amber">${data.message || data.error || 'Не удалось сохранить'}</span>`;
     }
   } catch (err) {
-    statusMsg.innerHTML = `<span class="red">Ошибка сети: ${err?.message || err}</span>`;
+    statusMsg.innerHTML = `<span class="red">Ошибка сети (${API_BASE}): ${err?.message || err}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('sendViewsBtn').addEventListener('click', async () => {
+  const oem = document.getElementById('viewsOemInput').value.trim().toUpperCase();
+  const viewsRaw = Number(document.getElementById('viewsTodayInput').value);
+  const msg = document.getElementById('viewsStatusMsg');
+  if (!oem) {
+    msg.innerHTML = '<span class="amber">Укажите OEM-артикул позиции из вашей базы.</span>';
+    return;
+  }
+  if (!Number.isFinite(viewsRaw) || viewsRaw < 0) {
+    msg.innerHTML = '<span class="amber">Укажите корректное число просмотров сегодня (0 или выше).</span>';
+    return;
+  }
+
+  const btn = document.getElementById('sendViewsBtn');
+  btn.disabled = true;
+  msg.innerHTML = '<span class="muted">Обновляю живой спрос...</span>';
+  try {
+    const res = await fetch(`${API_BASE}/api/collectors/liquidity-signal`, {
+      method: 'POST',
+      headers: apiHeaders(true),
+      body: JSON.stringify({
+        oemNumber: oem,
+        viewsToday: viewsRaw,
+        totalViews: extracted?.itemTotalViews ?? undefined,
+        condition: document.getElementById('conditionInput').value || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msg.innerHTML = `<span class="red">${data.message || 'Ошибка HTTP ' + res.status}</span>`;
+    } else {
+      msg.innerHTML = `<span class="green"><strong>Спрос подтверждён!</strong> Записано ${data.avgViewsPerDay} просм./день для ${oem} (Score пересчитан).</span>`;
+    }
+  } catch (err) {
+    msg.innerHTML = `<span class="red">Ошибка сети (${API_BASE}): ${err?.message || err}</span>`;
   } finally {
     btn.disabled = false;
   }
@@ -288,7 +346,7 @@ document.getElementById('discoverBtn').addEventListener('click', async () => {
       `;
     }
   } catch (err) {
-    msg.innerHTML = `<span class="red">Ошибка сети: ${err?.message || err}</span>`;
+    msg.innerHTML = `<span class="red">Ошибка сети (${API_BASE}): ${err?.message || err}</span>`;
   } finally {
     btn.disabled = false;
   }

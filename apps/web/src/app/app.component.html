@@ -225,7 +225,16 @@
                 </td>
                 <td class="num">
                   {{ o.liquidity.liquidityScore }}<br />
-                  <span class="muted-sm">{{ o.ruSnapshot.listingsInStock }} нал / {{ o.ruSnapshot.listingsOnOrder }} зак</span>
+                  <span class="muted-sm">{{ o.ruSnapshot.listingsInStock }} нал / {{ o.ruSnapshot.listingsOnOrder }} зак</span><br />
+                  <span
+                    class="badge"
+                    style="margin-top:2px;"
+                    [class.badge-verified]="o.ruSnapshot.demandVerified"
+                    [class.badge-demo]="!o.ruSnapshot.demandVerified"
+                    [title]="o.ruSnapshot.demandVerified ? 'Просмотры / Wordstat / оборот проверены' : 'Просмотры и оборот стоят по умолчанию — проверьте в Разборе или на карточке Авито'"
+                  >
+                    {{ o.ruSnapshot.demandVerified ? 'Спрос ✓' : 'гипотеза' }}
+                  </span>
                 </td>
                 <td>
                   <div style="display:flex;flex-direction:column;gap:4px;">
@@ -752,6 +761,66 @@
         <span>{{ fmtRub(o.economics.netProfitRub) }}</span>
       </div>
       <p class="modal-note"><strong>Заметка:</strong> {{ o.part.notes || '—' }}</p>
+
+      <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:13px;">Живой спрос и ликвидность ({{ o.liquidity.liquidityScore }} / 100)</strong>
+            <span
+              class="badge"
+              style="margin-left:6px;"
+              [class.badge-verified]="o.ruSnapshot.demandVerified"
+              [class.badge-demo]="!o.ruSnapshot.demandVerified"
+            >
+              {{ o.ruSnapshot.demandVerified ? 'Спрос проверен ✓' : 'Гипотеза (нужна проверка)' }}
+            </span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <a [href]="avitoSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;font-size:11px;padding:4px 8px;">Авито РФ →</a>
+            <a [href]="wordstatSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;font-size:11px;padding:4px 8px;">Wordstat (OEM) →</a>
+            <a [href]="wordstatSearchUrl(o.vehicle.brand + ' ' + o.vehicle.model + ' ' + o.part.nameRu.split(' ').slice(0, 2).join(' '))" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;font-size:11px;padding:4px 8px;">Wordstat (название) →</a>
+          </div>
+        </div>
+        <div class="muted-sm" style="margin-bottom:8px;">
+          Просмотры: {{ o.liquidity.viewsScore }} | Дефицит: {{ o.liquidity.deficitScore }} ({{ o.ruSnapshot.listingsInStock }} нал / {{ o.ruSnapshot.listingsOnOrder }} зак) | Оборот: {{ o.liquidity.turnoverScore }} | Спрос: {{ o.liquidity.demandScore }}
+          @if (o.ruSnapshot.trackedListingCount) {
+            | Отслеживается ID Авито: {{ o.ruSnapshot.trackedListingCount }}
+          }
+        </div>
+        <div class="form-grid" style="padding:0;gap:8px;">
+          <div class="ctrl">
+            <label>Просмотров/день (+N сегодня)</label>
+            <input type="number" min="0" step="0.5" [(ngModel)]="liquidityForm.avgViewsPerDay" />
+          </div>
+          <div class="ctrl">
+            <label>Wordstat (запросов/мес)</label>
+            <input type="number" min="0" step="10" [(ngModel)]="liquidityForm.wordstatMonthly" />
+          </div>
+          <div class="ctrl">
+            <label>Срок продажи (дней)</label>
+            <input type="number" min="1" max="180" [(ngModel)]="liquidityForm.avgDaysToSell" />
+          </div>
+          <div class="ctrl">
+            <label>Спрос СТО (B2B)</label>
+            <select [(ngModel)]="liquidityForm.b2bStoDemand">
+              <option value="high">Высокий (ДТП / расходка)</option>
+              <option value="medium">Средний</option>
+              <option value="low">Низкий / редкая</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <label>Парк модели в РФ (авто)</label>
+            <input type="number" min="100" step="1000" [(ngModel)]="liquidityForm.fleetSizeRf" />
+          </div>
+          <div class="ctrl" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <button class="btn" [disabled]="savingLiquidity()" (click)="saveLiquidity(o)">
+              {{ savingLiquidity() ? 'Сохраняю...' : 'Подтвердить спрос' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         @if (o.cnQuote.url) {
           <button class="btn" [disabled]="loading1688Detail()" (click)="load1688Skus(o.cnQuote.url)">

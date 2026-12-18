@@ -154,6 +154,11 @@ export class ScoringService {
         `МАЛАЯ ВЫБОРКА РФ (${totalRuListings} объявл. — перепроверьте по OEM на Авито/ZZAP!)`,
       );
     }
+    if (ruSnapshot.demandVerified === false) {
+      warnings.push(
+        'СПРОС НЕ ПРОВЕРЕН: снимите просмотры с карточки Авито или заполните в «Разборе»',
+      );
+    }
     if (ruSnapshot.listingsInStock >= 12 && liquidity.deficitRatio < 0.35) {
       warnings.push('ВЫСОКАЯ КОНКУРЕНЦИЯ В НАЛИЧИИ В РФ');
     }

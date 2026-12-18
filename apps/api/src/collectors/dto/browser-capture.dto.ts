@@ -47,6 +47,10 @@ export class CapturedListingItemInputDto {
 
   @IsOptional()
   @IsString()
+  externalId?: string;
+
+  @IsOptional()
+  @IsString()
   url?: string;
 }
 

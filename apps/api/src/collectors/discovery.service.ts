@@ -9,6 +9,10 @@ import {
   PartDto,
 } from '@chinese-analyzer/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  estimateTurnoverFromDiff,
+  extractListingId,
+} from './browser-capture.service';
 import { OemTextParserService } from './oem-text-parser.service';
 import { Tmapi1688CollectorService } from './tmapi-1688-collector.service';
 
@@ -19,6 +23,7 @@ interface GroupedOemBucket {
   prices: number[];
   inStock: number;
   onOrder: number;
+  listingIds: string[];
   sampleUrl: string;
 }
 
@@ -105,6 +110,7 @@ export class DiscoveryService {
           prices: [],
           inStock: 0,
           onOrder: 0,
+          listingIds: [],
           sampleUrl: item.url ?? payload.pageUrl,
         };
         bucketMap.set(key, bucket);
@@ -112,6 +118,10 @@ export class DiscoveryService {
 
       bucket.titles.push(title);
       bucket.prices.push(item.price);
+      const listingId = extractListingId(item.externalId, item.url);
+      if (listingId && !bucket.listingIds.includes(listingId)) {
+        bucket.listingIds.push(listingId);
+      }
       if (item.inStock === false) {
         bucket.onOrder += 1;
       } else {
@@ -231,6 +241,29 @@ export class DiscoveryService {
         },
       });
 
+      const prevSnaps = await this.prisma.ruMarketSnapshot.findMany({
+        where: { partId: savedPart.id, condition: bucket.condition },
+        orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
+        take: 10,
+      });
+      const latestPrev = prevSnaps[0];
+      const oneDayAgoMs = Date.now() - 86_400_000;
+      const baselineForDiff = prevSnaps.find(
+        (s) =>
+          s.source === 'avito' &&
+          s.listingIds.length >= 2 &&
+          s.capturedAt.getTime() <= oneDayAgoMs,
+      );
+      const turnoverDiff =
+        baselineForDiff && bucket.listingIds.length > 0
+          ? estimateTurnoverFromDiff(
+              baselineForDiff.listingIds,
+              baselineForDiff.capturedAt,
+              bucket.listingIds,
+            )
+          : null;
+      const preservedVerified = Boolean(latestPrev?.demandVerified);
+
       await this.prisma.ruMarketSnapshot.create({
         data: {
           partId: savedPart.id,
@@ -240,9 +273,13 @@ export class DiscoveryService {
           minPriceRub: minRub,
           listingsInStock: bucket.inStock,
           listingsOnOrder: bucket.onOrder,
-          avgViewsPerDay: 16,
-          avgDaysToSell: 14,
-          wordstatMonthly: 350,
+          avgViewsPerDay: preservedVerified ? latestPrev.avgViewsPerDay : 16,
+          avgDaysToSell:
+            turnoverDiff?.estimatedDaysToSell ??
+            (preservedVerified ? latestPrev.avgDaysToSell : 14),
+          wordstatMonthly: preservedVerified ? latestPrev.wordstatMonthly : 350,
+          listingIds: bucket.listingIds.slice(0, 60),
+          demandVerified: Boolean(preservedVerified || turnoverDiff !== null),
           dataQuality: 'manual_verified',
         },
       });

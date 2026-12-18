@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   BrowserCapturePayloadDto,
   BrowserCaptureResultDto,
@@ -7,6 +7,9 @@ import {
   PartCondition,
   PartLookupDto,
   RecentCaptureItemDto,
+  RecordViewsSignalPayloadDto,
+  UpdateLiquidityPayloadDto,
+  UpdateLiquidityResultDto,
 } from '@chinese-analyzer/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { OemTextParserService } from './oem-text-parser.service';
@@ -22,6 +25,64 @@ export interface CleanedCaptureStats {
   avgViewsPerDay: number | null;
   dominantCondition: PartCondition;
   bestUrl: string;
+  listingIds: string[];
+}
+
+export interface TurnoverDiffEstimate {
+  disappearedListings: number;
+  trackedDays: number;
+  estimatedDaysToSell: number;
+}
+
+export function extractListingId(
+  externalId?: string,
+  url?: string,
+): string | null {
+  const cleanExt = (externalId ?? '').trim();
+  if (/^\d{7,14}$/.test(cleanExt)) return cleanExt;
+  if (!url) return null;
+  const match = url.match(/_(\d{7,14})(?:[/?#]|$)/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Estimates real market turnover by comparing Avito listing IDs across
+ * two snapshots taken at least 24 hours apart.
+ * Disappeared listings are treated as sold/withdrawn sales velocity signals.
+ */
+export function estimateTurnoverFromDiff(
+  prevIds: string[],
+  prevCapturedAt: Date,
+  currIds: string[],
+  now = new Date(),
+): TurnoverDiffEstimate | null {
+  if (prevIds.length < 2 || currIds.length === 0) return null;
+  const elapsedDays = (now.getTime() - prevCapturedAt.getTime()) / 86_400_000;
+  if (elapsedDays < 1) return null;
+
+  const currSet = new Set(currIds);
+  const disappearedListings = prevIds.filter((id) => !currSet.has(id)).length;
+  const trackedDays = Math.round(elapsedDays * 10) / 10;
+
+  if (disappearedListings > 0) {
+    const rawDays = elapsedDays * (prevIds.length / disappearedListings);
+    return {
+      disappearedListings,
+      trackedDays,
+      estimatedDaysToSell: Math.max(2, Math.min(90, Math.round(rawDays))),
+    };
+  }
+
+  // If >= 5 days passed and ZERO listings disappeared, treat as slow-moving stock
+  if (elapsedDays >= 5) {
+    return {
+      disappearedListings: 0,
+      trackedDays,
+      estimatedDaysToSell: Math.max(30, Math.min(90, Math.round(elapsedDays * 3))),
+    };
+  }
+
+  return null;
 }
 
 function median(sortedAsc: number[]): number {
@@ -90,6 +151,7 @@ export class BrowserCaptureService {
         avgViewsPerDay: null,
         dominantCondition: forcedCondition ?? 'oem_new',
         bestUrl: '',
+        listingIds: [],
       };
     }
 
@@ -158,6 +220,12 @@ export class BrowserCaptureService {
     const targetPrice = prices[targetIdx] ?? prices[0];
     const repEntry = finalPool.find((e) => e.item.price === targetPrice) ?? finalPool[0];
 
+    const listingIdSet = new Set<string>();
+    for (const entry of finalPool) {
+      const id = extractListingId(entry.item.externalId, entry.item.url);
+      if (id) listingIdSet.add(id);
+    }
+
     return {
       itemsUsed: finalPool.length,
       trapsFiltered,
@@ -169,6 +237,7 @@ export class BrowserCaptureService {
       avgViewsPerDay,
       dominantCondition,
       bestUrl: repEntry?.item.url ?? '',
+      listingIds: Array.from(listingIdSet).slice(0, 60),
     };
   }
 
@@ -346,7 +415,42 @@ export class BrowserCaptureService {
       };
     }
 
+    let turnoverDiff: TurnoverDiffEstimate | null = null;
+
     if (isRuMarket) {
+      const prevSnapshots = await this.prisma.ruMarketSnapshot.findMany({
+        where: {
+          partId: existingPart.id,
+          condition: cleaned.dominantCondition,
+        },
+        orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
+        take: 10,
+      });
+
+      const latestPrev = prevSnapshots[0];
+      const oneDayAgoMs = Date.now() - 86_400_000;
+      const baselineForDiff = prevSnapshots.find(
+        (s) =>
+          s.source === payload.source &&
+          s.listingIds.length >= 2 &&
+          s.capturedAt.getTime() <= oneDayAgoMs,
+      );
+
+      if (baselineForDiff && cleaned.listingIds.length > 0) {
+        turnoverDiff = estimateTurnoverFromDiff(
+          baselineForDiff.listingIds,
+          baselineForDiff.capturedAt,
+          cleaned.listingIds,
+        );
+      }
+
+      const preservedVerified = Boolean(latestPrev?.demandVerified);
+      const demandVerified = Boolean(
+        preservedVerified ||
+          cleaned.avgViewsPerDay !== null ||
+          turnoverDiff !== null,
+      );
+
       await this.prisma.ruMarketSnapshot.create({
         data: {
           partId: existingPart.id,
@@ -356,9 +460,15 @@ export class BrowserCaptureService {
           minPriceRub: cleaned.minPrice,
           listingsInStock: cleaned.listingsInStock,
           listingsOnOrder: cleaned.listingsOnOrder,
-          avgViewsPerDay: cleaned.avgViewsPerDay ?? 15,
-          avgDaysToSell: 14,
-          wordstatMonthly: 350,
+          avgViewsPerDay:
+            cleaned.avgViewsPerDay ??
+            (preservedVerified ? latestPrev.avgViewsPerDay : 15),
+          avgDaysToSell:
+            turnoverDiff?.estimatedDaysToSell ??
+            (preservedVerified ? latestPrev.avgDaysToSell : 14),
+          wordstatMonthly: preservedVerified ? latestPrev.wordstatMonthly : 350,
+          listingIds: cleaned.listingIds,
+          demandVerified,
           dataQuality: 'manual_verified',
         },
       });
@@ -380,6 +490,9 @@ export class BrowserCaptureService {
     }
 
     const vehicleLabel = `${existingPart.vehicle.brand} ${existingPart.vehicle.model}`;
+    const diffSuffix = turnoverDiff
+      ? ` Оборот по исчезнувшим объявлениям: −${turnoverDiff.disappearedListings} за ${turnoverDiff.trackedDays} дн. (~${turnoverDiff.estimatedDaysToSell} дн. до продажи).`
+      : '';
     return {
       saved: true,
       matchedExistingPart,
@@ -398,7 +511,14 @@ export class BrowserCaptureService {
       listingsInStock: cleaned.listingsInStock,
       listingsOnOrder: cleaned.listingsOnOrder,
       avgViewsPerDay: cleaned.avgViewsPerDay,
-      message: `Сохранено в PostgreSQL для ${vehicleLabel} (${existingPart.oemNumber}) как manual_verified!`,
+      ...(turnoverDiff
+        ? {
+            disappearedListings: turnoverDiff.disappearedListings,
+            trackedDays: turnoverDiff.trackedDays,
+            estimatedDaysToSell: turnoverDiff.estimatedDaysToSell,
+          }
+        : {}),
+      message: `Сохранено в PostgreSQL для ${vehicleLabel} (${existingPart.oemNumber}) как manual_verified!${diffSuffix}`,
     };
   }
 
@@ -475,5 +595,130 @@ export class BrowserCaptureService {
       where: { id: partId },
     });
     return { deleted: res.count > 0 };
+  }
+
+  async updatePartLiquidity(
+    partId: number,
+    dto: UpdateLiquidityPayloadDto,
+  ): Promise<UpdateLiquidityResultDto> {
+    const part = await this.prisma.part.findUnique({
+      where: { id: partId },
+      include: {
+        vehicle: true,
+        ruSnapshots: {
+          orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
+          take: 10,
+        },
+      },
+    });
+    if (!part) {
+      throw new NotFoundException(`Позиция #${partId} не найдена`);
+    }
+
+    const targetSnapshot =
+      (dto.condition
+        ? part.ruSnapshots.find((s) => s.condition === dto.condition)
+        : undefined) ?? part.ruSnapshots[0];
+
+    if (!targetSnapshot) {
+      throw new NotFoundException(
+        `У позиции ${part.oemNumber} нет РФ-снимка для обновления ликвидности`,
+      );
+    }
+
+    const updatedSnap = await this.prisma.ruMarketSnapshot.update({
+      where: { id: targetSnapshot.id },
+      data: {
+        ...(dto.avgViewsPerDay !== undefined
+          ? { avgViewsPerDay: dto.avgViewsPerDay }
+          : {}),
+        ...(dto.avgDaysToSell !== undefined
+          ? { avgDaysToSell: dto.avgDaysToSell }
+          : {}),
+        ...(dto.wordstatMonthly !== undefined
+          ? { wordstatMonthly: Math.round(dto.wordstatMonthly) }
+          : {}),
+        demandVerified: true,
+      },
+    });
+
+    let b2bStoDemand = part.b2bStoDemand;
+    if (dto.b2bStoDemand && dto.b2bStoDemand !== part.b2bStoDemand) {
+      await this.prisma.part.update({
+        where: { id: part.id },
+        data: { b2bStoDemand: dto.b2bStoDemand },
+      });
+      b2bStoDemand = dto.b2bStoDemand;
+    }
+
+    let fleetSizeRf = part.vehicle.fleetSizeRf;
+    if (dto.fleetSizeRf !== undefined && dto.fleetSizeRf !== fleetSizeRf) {
+      await this.prisma.vehicle.update({
+        where: { id: part.vehicleId },
+        data: { fleetSizeRf: Math.round(dto.fleetSizeRf) },
+      });
+      fleetSizeRf = Math.round(dto.fleetSizeRf);
+    }
+
+    return {
+      updated: true,
+      partId: part.id,
+      snapshotId: updatedSnap.id,
+      demandVerified: updatedSnap.demandVerified,
+      avgViewsPerDay: updatedSnap.avgViewsPerDay,
+      avgDaysToSell: updatedSnap.avgDaysToSell,
+      wordstatMonthly: updatedSnap.wordstatMonthly,
+      b2bStoDemand,
+      fleetSizeRf,
+    };
+  }
+
+  async recordViewsSignal(
+    dto: RecordViewsSignalPayloadDto,
+  ): Promise<UpdateLiquidityResultDto> {
+    const oem = dto.oemNumber.trim().toUpperCase();
+    const part = await this.prisma.part.findFirst({
+      where: {
+        OR: [
+          { oemNumber: { equals: oem, mode: 'insensitive' } },
+          { crossNumbers: { has: oem } },
+        ],
+      },
+      include: {
+        vehicle: true,
+        ruSnapshots: {
+          orderBy: [{ capturedAt: 'desc' }, { id: 'desc' }],
+          take: 10,
+        },
+      },
+    });
+
+    if (!part) {
+      throw new NotFoundException(
+        `OEM ${oem} не найден в базе. Сначала сохраните позицию через Discovery или Точный OEM.`,
+      );
+    }
+
+    const targetSnapshot =
+      (dto.condition
+        ? part.ruSnapshots.find((s) => s.condition === dto.condition)
+        : undefined) ?? part.ruSnapshots[0];
+
+    if (!targetSnapshot) {
+      throw new NotFoundException(
+        `У OEM ${oem} нет РФ-снимка для записи просмотров.`,
+      );
+    }
+
+    // If views were already verified earlier, average with the new sample; otherwise replace placeholder
+    const nextViews =
+      targetSnapshot.demandVerified && targetSnapshot.avgViewsPerDay > 0
+        ? Math.round(((targetSnapshot.avgViewsPerDay + dto.viewsToday) / 2) * 10) / 10
+        : Math.round(dto.viewsToday * 10) / 10;
+
+    return this.updatePartLiquidity(part.id, {
+      avgViewsPerDay: nextViews,
+      condition: targetSnapshot.condition,
+    });
   }
 }

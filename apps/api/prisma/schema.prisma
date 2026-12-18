@@ -112,6 +112,8 @@ model RuMarketSnapshot {
   avgViewsPerDay  Float         @default(0) @map("avg_views_per_day")
   avgDaysToSell   Float         @default(30) @map("avg_days_to_sell")
   wordstatMonthly Int           @default(0) @map("wordstat_monthly")
+  listingIds      String[]      @default([]) @map("listing_ids")
+  demandVerified  Boolean       @default(false) @map("demand_verified")
   dataQuality     DataQuality   @default(demo_seed) @map("data_quality")
 
   part            Part          @relation(fields: [partId], references: [id], onDelete: Cascade)

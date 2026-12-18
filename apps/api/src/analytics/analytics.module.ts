@@ -15,5 +15,6 @@ import { AnalyticsService } from './analytics.service';
     PortfolioService,
     AnalyticsService,
   ],
+  exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

@@ -447,3 +447,131 @@ export interface Select1688SkuPayloadDto {
   url: string;
   specText?: string;
 }
+
+// --- Operations / Mini-ERP (Batches, Moscow Inventory, Sales & Realized P&L) ---
+
+export type BatchStatus =
+  | 'draft'
+  | 'ordered_cn'
+  | 'qc_china'
+  | 'in_transit'
+  | 'arrived_moscow'
+  | 'completed';
+
+export interface SaleRecordDto {
+  id: number;
+  inventoryItemId: number;
+  channel: SalesChannel;
+  qty: number;
+  unitSellPriceRub: number;
+  channelFeeRub: number;
+  taxRub: number;
+  customerName: string;
+  invoiceNumber: string;
+  soldAt: string;
+  netProfitRub: number;
+}
+
+export interface InventoryItemDto {
+  id: number;
+  batchId: number;
+  partId: number | null;
+  oemNumber: string;
+  vehicleLabel: string;
+  partNameRu: string;
+  nameCn: string;
+  condition: PartCondition;
+  cnUrl: string;
+  qtyOrdered: number;
+  qtySold: number;
+  qtyAvailable: number;
+  unitCostCny: number;
+  unitLandedCostRub: number;
+  targetSellPriceRub: number;
+  stoPriceRub: number;
+  qcPassed: boolean;
+  sales: SaleRecordDto[];
+}
+
+export interface PurchaseBatchDto {
+  id: number;
+  code: string;
+  buyerName: string;
+  logisticsMode: LogisticsMode;
+  trackingCode: string;
+  cnyRubRate: number;
+  status: BatchStatus;
+  totalFreightRub: number;
+  notes: string;
+  createdAt: string;
+  totalCostRub: number;
+  totalUnits: number;
+  soldUnits: number;
+  items: InventoryItemDto[];
+}
+
+export interface PnlSummaryDto {
+  totalInvestedRub: number;
+  inTransitCostRub: number;
+  inMoscowStockCostRub: number;
+  totalRevenueRub: number;
+  avitoRevenueRub: number;
+  stoRevenueRub: number;
+  totalCogsRub: number;
+  totalFeesAndTaxRub: number;
+  realizedNetProfitRub: number;
+  realizedRoiPct: number;
+  totalUnitsOrdered: number;
+  totalUnitsInMoscow: number;
+  totalUnitsSold: number;
+}
+
+export interface OperationsOverviewDto {
+  pnl: PnlSummaryDto;
+  batches: PurchaseBatchDto[];
+}
+
+export interface CreateBatchItemInputDto {
+  partId?: number | null;
+  oemNumber: string;
+  vehicleLabel: string;
+  partNameRu: string;
+  nameCn?: string;
+  condition?: PartCondition;
+  cnUrl?: string;
+  qtyOrdered: number;
+  unitCostCny: number;
+  unitLandedCostRub: number;
+  targetSellPriceRub: number;
+  stoPriceRub?: number;
+}
+
+export interface CreateBatchPayloadDto {
+  code?: string;
+  buyerName?: string;
+  logisticsMode?: LogisticsMode;
+  trackingCode?: string;
+  cnyRubRate?: number;
+  notes?: string;
+  items?: CreateBatchItemInputDto[];
+}
+
+export interface UpdateBatchPayloadDto {
+  buyerName?: string;
+  trackingCode?: string;
+  status?: BatchStatus;
+  cnyRubRate?: number;
+  totalFreightRub?: number;
+  notes?: string;
+}
+
+export interface RecordSalePayloadDto {
+  inventoryItemId: number;
+  channel: SalesChannel;
+  qty: number;
+  unitSellPriceRub: number;
+  channelFeeRub?: number;
+  taxRub?: number;
+  customerName?: string;
+  invoiceNumber?: string;
+}

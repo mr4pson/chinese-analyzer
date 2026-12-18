@@ -3,18 +3,24 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AnalyzeResponseDto,
+  BatchStatus,
   BrowserCapturePayloadDto,
   BrowserCaptureResultDto,
   CollectorStatusDto,
+  CreateBatchItemInputDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
+  InventoryItemDto,
   Item1688DetailDto,
   Item1688SkuDto,
+  OperationsOverviewDto,
   ParsedListingSignalsDto,
   PartCategory,
   PartCondition,
   PartOpportunityDto,
+  PurchaseBatchDto,
   RecentCaptureItemDto,
+  SalesChannel,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import {
@@ -22,7 +28,7 @@ import {
   AnalyzerApiService,
 } from './services/analyzer-api.service';
 
-type ActiveTab = 'ranking' | 'portfolio' | 'addQuote' | 'roadmap';
+type ActiveTab = 'ranking' | 'portfolio' | 'addQuote' | 'roadmap' | 'operations';
 
 @Component({
   selector: 'app-root',
@@ -42,6 +48,32 @@ export class AppComponent implements OnInit {
   readonly item1688Detail = signal<Item1688DetailDto | null>(null);
   readonly loading1688Detail = signal<boolean>(false);
   readonly copiedToast = signal<string | null>(null);
+
+  // Operations / Mini-ERP state
+  readonly opsData = signal<OperationsOverviewDto | null>(null);
+  readonly saleModalItem = signal<InventoryItemDto | null>(null);
+  readonly stoTelegramPreview = signal<string | null>(null);
+  newBatchBuyer = 'Байер Гуанчжоу';
+  newBatchNotes = 'Первая тестовая партия (Авто-Карго)';
+
+  saleForm = {
+    channel: 'avito_b2c' as SalesChannel,
+    qty: 1,
+    unitSellPriceRub: 0,
+    channelFeeRub: 500,
+    taxRub: 0,
+    customerName: '',
+    invoiceNumber: '',
+  };
+
+  readonly batchStatusOptions: Array<{ value: BatchStatus; label: string }> = [
+    { value: 'draft', label: 'Черновик' },
+    { value: 'ordered_cn', label: 'Заказано в КНР' },
+    { value: 'qc_china', label: 'QC на складе в КНР' },
+    { value: 'in_transit', label: 'В пути (Карго)' },
+    { value: 'arrived_moscow', label: 'Прибыло в Москву' },
+    { value: 'completed', label: 'Завершена (продано)' },
+  ];
 
   // Title trap tester state
   titleSample = '吉利星越L 前大灯灯罩 8891807780 原厂';
@@ -146,6 +178,260 @@ export class AppComponent implements OnInit {
     this.loadAnalysis();
     this.loadCollectorStatus();
     this.loadRecentCaptures();
+    this.loadOperations();
+  }
+
+  loadOperations(): void {
+    this.api.getOperationsOverview().subscribe({
+      next: (res) => this.opsData.set(res),
+      error: () => this.opsData.set(null),
+    });
+  }
+
+  buyerOrderPortfolioUrl(): string {
+    return `/api/operations/export/buyer-order?budget=${encodeURIComponent(String(this.filters.budget))}&cnyRate=${encodeURIComponent(String(this.filters.cnyRate))}`;
+  }
+
+  buyerOrderBatchUrl(batchId: number): string {
+    return `/api/operations/export/buyer-order?batchId=${batchId}`;
+  }
+
+  stoPricelistCsvUrl(includeInTransit = true): string {
+    return `/api/operations/export/sto-pricelist?includeInTransit=${includeInTransit ? '1' : '0'}`;
+  }
+
+  copyStoTelegramPriceList(includeInTransit = true): void {
+    this.api.getStoTelegramText(includeInTransit).subscribe({
+      next: (res) => {
+        this.stoTelegramPreview.set(res.text);
+        navigator.clipboard?.writeText(res.text);
+        this.copiedToast.set(
+          `Прайс-лист для СТО скопирован в буфер (${res.count} поз.) — можно сразу вставлять в Telegram/WhatsApp!`,
+        );
+        setTimeout(() => this.copiedToast.set(null), 4000);
+      },
+    });
+  }
+
+  createBatchFromPortfolio(): void {
+    const d = this.data();
+    if (!d) return;
+
+    const oppMap = new Map(
+      d.opportunities.map((o) => [
+        `${o.part.oemNumber}::${o.ruSnapshot.condition}`,
+        o,
+      ]),
+    );
+
+    const items: CreateBatchItemInputDto[] = [];
+    const sourceItems =
+      d.portfolio.items.length > 0
+        ? d.portfolio.items.map((pi) => ({
+            qty: pi.qty,
+            opp: oppMap.get(`${pi.oemNumber}::${pi.condition}`),
+          }))
+        : d.opportunities
+            .filter((o) => o.economics.netProfitRub > 0)
+            .slice(0, 8)
+            .map((opp) => ({ qty: 1, opp }));
+
+    for (const entry of sourceItems) {
+      const o = entry.opp;
+      if (!o) continue;
+      items.push({
+        partId: o.part.id,
+        oemNumber: o.part.oemNumber,
+        vehicleLabel: `${o.vehicle.brand} ${o.vehicle.model}`,
+        partNameRu: o.part.nameRu,
+        nameCn: o.part.nameCn,
+        condition: o.ruSnapshot.condition,
+        cnUrl: o.cnQuote.url,
+        qtyOrdered: entry.qty,
+        unitCostCny: o.cnQuote.unitPriceCny,
+        unitLandedCostRub: o.economics.landedCostRub,
+        targetSellPriceRub: o.economics.expectedSellPriceRub,
+        stoPriceRub: Math.round(o.economics.expectedSellPriceRub * 0.9),
+      });
+    }
+
+    if (items.length === 0) {
+      this.copiedToast.set('Нет прибыльных позиций для создания партии.');
+      setTimeout(() => this.copiedToast.set(null), 3000);
+      return;
+    }
+
+    this.api
+      .createBatch({
+        buyerName: this.newBatchBuyer,
+        logisticsMode: this.filters.logisticsMode,
+        cnyRubRate: this.filters.cnyRate,
+        notes: `Сформировано из портфеля ${this.fmtRub(this.filters.budget)}`,
+        items,
+      })
+      .subscribe({
+        next: (batch) => {
+          this.copiedToast.set(
+            `Создана партия ${batch.code} (${batch.totalUnits} шт. на ${this.fmtRub(batch.totalCostRub)})!`,
+          );
+          setTimeout(() => this.copiedToast.set(null), 4000);
+          this.loadOperations();
+          this.setTab('operations');
+        },
+      });
+  }
+
+  createEmptyBatch(): void {
+    this.api
+      .createBatch({
+        buyerName: this.newBatchBuyer,
+        logisticsMode: this.filters.logisticsMode,
+        cnyRubRate: this.filters.cnyRate,
+        notes: this.newBatchNotes,
+        items: [],
+      })
+      .subscribe({
+        next: () => this.loadOperations(),
+      });
+  }
+
+  addOpportunityToBatch(opp: PartOpportunityDto): void {
+    const batches = this.opsData()?.batches ?? [];
+    const targetBatch =
+      batches.find((b) => b.status === 'draft' || b.status === 'ordered_cn') ??
+      batches[0];
+
+    const payload: CreateBatchItemInputDto = {
+      partId: opp.part.id,
+      oemNumber: opp.part.oemNumber,
+      vehicleLabel: `${opp.vehicle.brand} ${opp.vehicle.model}`,
+      partNameRu: opp.part.nameRu,
+      nameCn: opp.part.nameCn,
+      condition: opp.ruSnapshot.condition,
+      cnUrl: opp.cnQuote.url,
+      qtyOrdered: 1,
+      unitCostCny: opp.cnQuote.unitPriceCny,
+      unitLandedCostRub: opp.economics.landedCostRub,
+      targetSellPriceRub: opp.economics.expectedSellPriceRub,
+      stoPriceRub: Math.round(opp.economics.expectedSellPriceRub * 0.9),
+    };
+
+    if (!targetBatch) {
+      this.api
+        .createBatch({
+          buyerName: this.newBatchBuyer,
+          logisticsMode: this.filters.logisticsMode,
+          cnyRubRate: this.filters.cnyRate,
+          items: [payload],
+        })
+        .subscribe({
+          next: (batch) => {
+            this.copiedToast.set(`Создана партия ${batch.code} и добавлен ${opp.part.oemNumber}!`);
+            setTimeout(() => this.copiedToast.set(null), 3500);
+            this.loadOperations();
+          },
+        });
+      return;
+    }
+
+    this.api.addBatchItem(targetBatch.id, payload).subscribe({
+      next: () => {
+        this.copiedToast.set(`Добавлено ${opp.part.oemNumber} в партию ${targetBatch.code}!`);
+        setTimeout(() => this.copiedToast.set(null), 3500);
+        this.loadOperations();
+      },
+    });
+  }
+
+  updateBatchMeta(batch: PurchaseBatchDto): void {
+    this.api
+      .updateBatch(batch.id, {
+        status: batch.status,
+        buyerName: batch.buyerName,
+        trackingCode: batch.trackingCode,
+        notes: batch.notes,
+      })
+      .subscribe({ next: () => this.loadOperations() });
+  }
+
+  toggleItemQc(item: InventoryItemDto): void {
+    this.api
+      .updateInventoryItem(item.id, { qcPassed: !item.qcPassed })
+      .subscribe({ next: () => this.loadOperations() });
+  }
+
+  removeBatch(batch: PurchaseBatchDto): void {
+    if (!window.confirm(`Удалить партию ${batch.code} и все её позиции?`)) return;
+    this.api.deleteBatch(batch.id).subscribe({ next: () => this.loadOperations() });
+  }
+
+  removeInventoryItem(item: InventoryItemDto): void {
+    this.api.deleteInventoryItem(item.id).subscribe({ next: () => this.loadOperations() });
+  }
+
+  openSaleModal(item: InventoryItemDto): void {
+    this.saleModalItem.set(item);
+    this.saleForm = {
+      channel: 'avito_b2c',
+      qty: 1,
+      unitSellPriceRub: Math.round(item.targetSellPriceRub),
+      channelFeeRub: Math.round(item.targetSellPriceRub * 0.05),
+      taxRub: 0,
+      customerName: '',
+      invoiceNumber: '',
+    };
+  }
+
+  onSaleChannelChange(): void {
+    const item = this.saleModalItem();
+    if (!item) return;
+    if (this.saleForm.channel === 'sto_b2b') {
+      const price = Math.round(item.stoPriceRub || item.targetSellPriceRub * 0.9);
+      this.saleForm.unitSellPriceRub = price;
+      this.saleForm.channelFeeRub = 500;
+      this.saleForm.taxRub = Math.round(price * this.saleForm.qty * 0.06);
+    } else {
+      const price = Math.round(item.targetSellPriceRub);
+      this.saleForm.unitSellPriceRub = price;
+      this.saleForm.channelFeeRub = Math.round(price * this.saleForm.qty * 0.05);
+      this.saleForm.taxRub = 0;
+    }
+  }
+
+  closeSaleModal(): void {
+    this.saleModalItem.set(null);
+  }
+
+  submitSale(): void {
+    const item = this.saleModalItem();
+    if (!item) return;
+    this.api
+      .recordSale({
+        inventoryItemId: item.id,
+        channel: this.saleForm.channel,
+        qty: Number(this.saleForm.qty),
+        unitSellPriceRub: Number(this.saleForm.unitSellPriceRub),
+        channelFeeRub: Number(this.saleForm.channelFeeRub || 0),
+        taxRub: Number(this.saleForm.taxRub || 0),
+        customerName: this.saleForm.customerName,
+        invoiceNumber: this.saleForm.invoiceNumber,
+      })
+      .subscribe({
+        next: () => {
+          this.closeSaleModal();
+          this.copiedToast.set('Продажа зафиксирована! P&L обновлён.');
+          setTimeout(() => this.copiedToast.set(null), 3500);
+          this.loadOperations();
+        },
+        error: (err) => {
+          this.copiedToast.set(err?.error?.message ?? 'Ошибка записи продажи');
+          setTimeout(() => this.copiedToast.set(null), 3500);
+        },
+      });
+  }
+
+  removeSale(saleId: number): void {
+    this.api.deleteSale(saleId).subscribe({ next: () => this.loadOperations() });
   }
 
   loadRecentCaptures(): void {

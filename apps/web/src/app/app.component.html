@@ -110,6 +110,7 @@
     <button class="tab-btn" [class.active]="activeTab() === 'portfolio'" (click)="setTab('portfolio')">2. План закупки на бюджет</button>
     <button class="tab-btn" [class.active]="activeTab() === 'addQuote'" (click)="setTab('addQuote')">3. Сбор данных, CSV и Замеры</button>
     <button class="tab-btn" [class.active]="activeTab() === 'roadmap'" (click)="setTab('roadmap')">4. Схема: Китай → Москва</button>
+    <button class="tab-btn" [class.active]="activeTab() === 'operations'" (click)="setTab('operations')">5. Партии, Склад и P&amp;L</button>
   </nav>
 
   @if (activeTab() === 'ranking' && data(); as d) {
@@ -204,7 +205,12 @@
                   {{ o.liquidity.liquidityScore }}<br />
                   <span class="muted-sm">{{ o.ruSnapshot.listingsInStock }} нал / {{ o.ruSnapshot.listingsOnOrder }} зак</span>
                 </td>
-                <td><button class="btn-ghost" (click)="openDetail(o)">Разбор</button></td>
+                <td>
+                  <div style="display:flex;flex-direction:column;gap:4px;">
+                    <button class="btn-ghost" (click)="openDetail(o)">Разбор</button>
+                    <button class="btn-ghost" style="color:#4ade80;" (click)="addOpportunityToBatch(o)" title="Добавить 1 шт. в текущую партию закупки">+ В партию</button>
+                  </div>
+                </td>
               </tr>
             }
           </tbody>
@@ -216,13 +222,23 @@
   @if (activeTab() === 'portfolio' && data(); as d) {
     <section class="card">
       <div class="card-header">
-        <h2>Диверсифицированный план первой партии под ваш стартовый капитал</h2>
-        <span class="muted-sm">
-          Лимит закупки: {{ fmtRub(d.portfolio.purchasingCapRub) }} |
-          Использовано: {{ fmtRub(d.portfolio.allocatedRub) }} |
-          Реклама: {{ fmtRub(d.portfolio.marketingReserveRub) }} |
-          Подушка: {{ fmtRub(d.portfolio.safetyReserveRub) }}
-        </span>
+        <div>
+          <h2>Диверсифицированный план первой партии под ваш стартовый капитал</h2>
+          <span class="muted-sm">
+            Лимит закупки: {{ fmtRub(d.portfolio.purchasingCapRub) }} |
+            Использовано: {{ fmtRub(d.portfolio.allocatedRub) }} |
+            Реклама: {{ fmtRub(d.portfolio.marketingReserveRub) }} |
+            Подушка: {{ fmtRub(d.portfolio.safetyReserveRub) }}
+          </span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a [href]="buyerOrderPortfolioUrl()" class="btn" style="text-decoration:none;display:inline-block;">
+            Скачать бланк байеру (Excel/CSV)
+          </a>
+          <button class="btn-ghost" style="color:#4ade80;border-color:rgba(34,197,94,0.4);" (click)="createBatchFromPortfolio()">
+            Создать партию из плана →
+          </button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -516,7 +532,178 @@
       </div>
     </section>
   }
+
+  @if (activeTab() === 'operations') {
+    @if (opsData(); as ops) {
+      <section class="kpis">
+        <div class="kpi">
+          <div class="label">Вложено в партии (всего)</div>
+          <div class="value">{{ fmtRub(ops.pnl.totalInvestedRub) }}</div>
+          <div class="sub">В пути: {{ fmtRub(ops.pnl.inTransitCostRub) }} | В Москве: {{ fmtRub(ops.pnl.inMoscowStockCostRub) }}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Выручка (Авито / СТО ИП)</div>
+          <div class="value">{{ fmtRub(ops.pnl.totalRevenueRub) }}</div>
+          <div class="sub">Авито: {{ fmtRub(ops.pnl.avitoRevenueRub) }} | СТО (ИП): {{ fmtRub(ops.pnl.stoRevenueRub) }}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Фактическая чистая прибыль (P&amp;L)</div>
+          <div class="value" [class.text-green]="ops.pnl.realizedNetProfitRub >= 0" [class.text-red]="ops.pnl.realizedNetProfitRub < 0">
+            {{ fmtRub(ops.pnl.realizedNetProfitRub) }}
+          </div>
+          <div class="sub">Комиссии и налоги: {{ fmtRub(ops.pnl.totalFeesAndTaxRub) }} | Реальный ROI: {{ ops.pnl.realizedRoiPct }}%</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Движение товара</div>
+          <div class="value">{{ ops.pnl.totalUnitsSold }} / {{ ops.pnl.totalUnitsOrdered }} шт.</div>
+          <div class="sub">В наличии в Москве сейчас: {{ ops.pnl.totalUnitsInMoscow }} шт.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Управление партиями, бланк байеру и прайс для СТО Москвы</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" (click)="createBatchFromPortfolio()">+ Партия из плана 300 тыс.</button>
+            <button class="btn-ghost" (click)="createEmptyBatch()">+ Пустая партия</button>
+            <a [href]="stoPricelistCsvUrl(true)" class="btn-ghost" style="text-decoration:none;">Скачать прайс СТО (Excel/CSV)</a>
+            <button class="btn-ghost" style="color:#60a5fa;" (click)="copyStoTelegramPriceList(true)">Скопировать прайс СТО (Telegram)</button>
+          </div>
+        </div>
+        @if (stoTelegramPreview(); as tgText) {
+          <div style="padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:12px;color:#93c5fd;">Готовый текст рассылки для СТО (уже скопирован в буфер):</strong>
+              <button class="btn-ghost" (click)="stoTelegramPreview.set(null)">Скрыть</button>
+            </div>
+            <pre style="margin:0;white-space:pre-wrap;font-size:12px;color:var(--text);font-family:inherit;">{{ tgText }}</pre>
+          </div>
+        }
+        @if (ops.batches.length === 0) {
+          <div style="padding:20px 18px;color:var(--muted);font-size:13px;">
+            Партий пока нет. Нажмите <strong>«+ В партию»</strong> напротив лучших позиций на вкладке 1 (например, камер Geely и оптики/амортизатора Jetour T2) или нажмите <strong>«+ Партия из плана 300 тыс.»</strong> выше.
+          </div>
+        }
+      </section>
+
+      @for (batch of ops.batches; track batch.id) {
+        <section class="card">
+          <div class="card-header">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <strong>{{ batch.code }}</strong>
+              <select [(ngModel)]="batch.status" (change)="updateBatchMeta(batch)" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;font-size:12px;">
+                @for (opt of batchStatusOptions; track opt.value) {
+                  <option [value]="opt.value">{{ opt.label }}</option>
+                }
+              </select>
+              <input [(ngModel)]="batch.buyerName" (change)="updateBatchMeta(batch)" placeholder="Байер" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;font-size:12px;width:150px;" />
+              <input [(ngModel)]="batch.trackingCode" (change)="updateBatchMeta(batch)" placeholder="Трек карго / Южные Ворота" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;font-size:12px;width:190px;" />
+              <span class="muted-sm">Итого: {{ fmtRub(batch.totalCostRub) }} ({{ batch.soldUnits }}/{{ batch.totalUnits }} продано)</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a [href]="buyerOrderBatchUrl(batch.id)" class="btn-ghost" style="text-decoration:none;color:#60a5fa;">Бланк байеру (CSV)</a>
+              <button class="btn-ghost" style="color:#f87171;" (click)="removeBatch(batch)">Удалить</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>QC КНР</th>
+                  <th>Авто и OEM</th>
+                  <th>Деталь</th>
+                  <th class="num">Закуп ¥</th>
+                  <th class="num">Себест. МСК</th>
+                  <th class="num">Авито / СТО</th>
+                  <th class="num">Остаток</th>
+                  <th>Продажи и действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of batch.items; track item.id) {
+                  <tr>
+                    <td>
+                      <input type="checkbox" [checked]="item.qcPassed" (change)="toggleItemQc(item)" title="Фото/видео QC в Китае пройдено" />
+                    </td>
+                    <td>
+                      <strong>{{ item.vehicleLabel }}</strong><br />
+                      <span class="oem-code">{{ item.oemNumber }}</span>
+                    </td>
+                    <td>
+                      {{ item.partNameRu }}
+                      @if (item.cnUrl) {
+                        <br /><a [href]="item.cnUrl" target="_blank" rel="noopener" style="font-size:11px;color:#60a5fa;">Карточка 1688 →</a>
+                      }
+                    </td>
+                    <td class="num">¥{{ item.unitCostCny }}</td>
+                    <td class="num">{{ fmtRub(item.unitLandedCostRub) }}</td>
+                    <td class="num">
+                      {{ fmtRub(item.targetSellPriceRub) }}<br />
+                      <span class="muted-sm">СТО: {{ fmtRub(item.stoPriceRub) }}</span>
+                    </td>
+                    <td class="num">
+                      <strong>{{ item.qtyAvailable }}</strong> / {{ item.qtyOrdered }} шт.
+                    </td>
+                    <td>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                        <button class="btn-ghost" style="color:#4ade80;" [disabled]="item.qtyAvailable <= 0" (click)="openSaleModal(item)">
+                          Продать
+                        </button>
+                        <button class="btn-ghost" style="color:#f87171;" (click)="removeInventoryItem(item)">×</button>
+                      </div>
+                      @for (s of item.sales; track s.id) {
+                        <div class="muted-sm" style="margin-top:4px;">
+                          <span class="badge" [class.badge-blue]="s.channel === 'avito_b2c'" [class.badge-verified]="s.channel === 'sto_b2b'">
+                            {{ s.channel === 'sto_b2b' ? 'СТО ИП' : 'Авито' }}
+                          </span>
+                          {{ s.qty }} шт. × {{ fmtRub(s.unitSellPriceRub) }} →
+                          <strong [class.text-green]="s.netProfitRub >= 0" [class.text-red]="s.netProfitRub < 0">{{ fmtRub(s.netProfitRub) }}</strong>
+                          @if (s.invoiceNumber) { ({{ s.invoiceNumber }}) }
+                          <button class="btn-ghost" style="padding:1px 5px;margin-left:4px;" (click)="removeSale(s.id)" title="Отменить продажу">↺</button>
+                        </div>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+  }
 </main>
+
+@if (saleModalItem(); as sItem) {
+  <div class="modal-bg" (click)="closeSaleModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>Фиксация продажи — {{ sItem.vehicleLabel }} ({{ sItem.oemNumber }})</h3>
+        <button class="btn-ghost" (click)="closeSaleModal()">Закрыть</button>
+      </div>
+      <p class="muted-sm" style="margin-top:0;">Себестоимость 1 шт. в Москве: {{ fmtRub(sItem.unitLandedCostRub) }} | Доступно: {{ sItem.qtyAvailable }} шт.</p>
+      <form (ngSubmit)="submitSale()" class="form-grid" style="padding:8px 0;">
+        <div class="ctrl">
+          <label>Канал продажи</label>
+          <select name="channel" [(ngModel)]="saleForm.channel" (change)="onSaleChannelChange()">
+            <option value="avito_b2c">Авито (B2C физлицо)</option>
+            <option value="sto_b2b">СТО / Сервис (B2B безнал ИП Райффайзен)</option>
+          </select>
+        </div>
+        <div class="ctrl"><label>Кол-во (шт.)</label><input type="number" name="qty" [(ngModel)]="saleForm.qty" min="1" [max]="sItem.qtyAvailable" required /></div>
+        <div class="ctrl"><label>Цена продажи за 1 шт. (₽)</label><input type="number" name="unitSellPriceRub" [(ngModel)]="saleForm.unitSellPriceRub" required /></div>
+        <div class="ctrl"><label>Комиссия / доставка (₽)</label><input type="number" name="channelFeeRub" [(ngModel)]="saleForm.channelFeeRub" /></div>
+        <div class="ctrl"><label>Налог ИП (₽, УСН 6%)</label><input type="number" name="taxRub" [(ngModel)]="saleForm.taxRub" /></div>
+        <div class="ctrl"><label>Покупатель / СТО</label><input name="customerName" [(ngModel)]="saleForm.customerName" placeholder="СТО Китай-Авто / Авито Доставка" /></div>
+        <div class="ctrl"><label>№ счёта / УПД (для ИП)</label><input name="invoiceNumber" [(ngModel)]="saleForm.invoiceNumber" placeholder="УПД-001" /></div>
+        <div class="form-actions">
+          <button type="submit" class="btn">Зафиксировать продажу</button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
 
 @if (selectedOpportunity(); as o) {
   <div class="modal-bg" (click)="closeDetail()">

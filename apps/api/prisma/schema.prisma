@@ -41,6 +41,20 @@ enum StoDemand {
   high
 }
 
+enum BatchStatus {
+  draft
+  ordered_cn
+  qc_china
+  in_transit
+  arrived_moscow
+  completed
+}
+
+enum SaleChannel {
+  avito_b2c
+  sto_b2b
+}
+
 model Vehicle {
   id          Int      @id @default(autoincrement())
   brand       String
@@ -75,9 +89,10 @@ model Part {
   createdAt    DateTime          @default(now()) @map("created_at")
   updatedAt    DateTime          @updatedAt @map("updated_at")
 
-  vehicle      Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  ruSnapshots  RuMarketSnapshot[]
-  cnQuotes     CnMarketQuote[]
+  vehicle        Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  ruSnapshots    RuMarketSnapshot[]
+  cnQuotes       CnMarketQuote[]
+  inventoryItems InventoryItem[]
 
   @@unique([vehicleId, oemNumber])
   @@index([oemNumber])
@@ -123,4 +138,69 @@ model CnMarketQuote {
 
   @@index([partId, condition, capturedAt(sort: Desc)])
   @@map("cn_market_quotes")
+}
+
+model PurchaseBatch {
+  id              Int             @id @default(autoincrement())
+  code            String          @unique
+  buyerName       String          @default("") @map("buyer_name")
+  logisticsMode   String          @default("cargo_auto") @map("logistics_mode")
+  trackingCode    String          @default("") @map("tracking_code")
+  cnyRubRate      Float           @default(13.8) @map("cny_rub_rate")
+  status          BatchStatus     @default(draft)
+  totalFreightRub Float           @default(0) @map("total_freight_rub")
+  notes           String          @default("")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  items           InventoryItem[]
+
+  @@map("purchase_batches")
+}
+
+model InventoryItem {
+  id                 Int           @id @default(autoincrement())
+  batchId            Int           @map("batch_id")
+  partId             Int?          @map("part_id")
+  oemNumber          String        @map("oem_number")
+  vehicleLabel       String        @map("vehicle_label")
+  partNameRu         String        @map("part_name_ru")
+  nameCn             String        @default("") @map("name_cn")
+  condition          PartCondition @default(oem_new)
+  cnUrl              String        @default("") @map("cn_url")
+  qtyOrdered         Int           @default(1) @map("qty_ordered")
+  qtySold            Int           @default(0) @map("qty_sold")
+  unitCostCny        Float         @default(0) @map("unit_cost_cny")
+  unitLandedCostRub  Float         @default(0) @map("unit_landed_cost_rub")
+  targetSellPriceRub Float         @default(0) @map("target_sell_price_rub")
+  stoPriceRub        Float         @default(0) @map("sto_price_rub")
+  qcPassed           Boolean       @default(false) @map("qc_passed")
+  createdAt          DateTime      @default(now()) @map("created_at")
+
+  batch              PurchaseBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  part               Part?         @relation(fields: [partId], references: [id], onDelete: SetNull)
+  sales              SaleRecord[]
+
+  @@index([batchId])
+  @@index([oemNumber])
+  @@map("inventory_items")
+}
+
+model SaleRecord {
+  id               Int           @id @default(autoincrement())
+  inventoryItemId  Int           @map("inventory_item_id")
+  channel          SaleChannel   @default(avito_b2c)
+  qty              Int           @default(1)
+  unitSellPriceRub Float         @map("unit_sell_price_rub")
+  channelFeeRub    Float         @default(0) @map("channel_fee_rub")
+  taxRub           Float         @default(0) @map("tax_rub")
+  customerName     String        @default("") @map("customer_name")
+  invoiceNumber    String        @default("") @map("invoice_number")
+  soldAt           DateTime      @default(now()) @map("sold_at")
+
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryItemId])
+  @@index([soldAt(sort: Desc)])
+  @@map("sale_records")
 }

@@ -7,15 +7,23 @@ import {
   BrowserCaptureResultDto,
   ClearDemoResultDto,
   CollectorStatusDto,
+  CreateBatchItemInputDto,
+  CreateBatchPayloadDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
+  InventoryItemDto,
   Item1688DetailDto,
   LogisticsMode,
+  OperationsOverviewDto,
   ParsedListingSignalsDto,
+  PurchaseBatchDto,
   RecentCaptureItemDto,
+  RecordSalePayloadDto,
+  SaleRecordDto,
   SalesChannel,
   Select1688SkuPayloadDto,
   SyncRunResultDto,
+  UpdateBatchPayloadDto,
 } from '@chinese-analyzer/shared';
 
 export interface AnalyzeFilters {
@@ -145,6 +153,85 @@ export class AnalyzerApiService {
   ): Observable<{ deleted: boolean }> {
     return this.http.delete<{ deleted: boolean }>(
       `/api/collectors/captures/${market}/${id}`,
+    );
+  }
+
+  // --- Operations / Mini-ERP ---
+
+  getOperationsOverview(): Observable<OperationsOverviewDto> {
+    return this.http.get<OperationsOverviewDto>('/api/operations/overview');
+  }
+
+  createBatch(payload: CreateBatchPayloadDto): Observable<PurchaseBatchDto> {
+    return this.http.post<PurchaseBatchDto>('/api/operations/batches', payload);
+  }
+
+  updateBatch(
+    id: number,
+    payload: UpdateBatchPayloadDto,
+  ): Observable<PurchaseBatchDto> {
+    return this.http.patch<PurchaseBatchDto>(
+      `/api/operations/batches/${id}`,
+      payload,
+    );
+  }
+
+  deleteBatch(id: number): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(
+      `/api/operations/batches/${id}`,
+    );
+  }
+
+  addBatchItem(
+    batchId: number,
+    payload: CreateBatchItemInputDto,
+  ): Observable<InventoryItemDto> {
+    return this.http.post<InventoryItemDto>(
+      `/api/operations/batches/${batchId}/items`,
+      payload,
+    );
+  }
+
+  updateInventoryItem(
+    id: number,
+    payload: {
+      qcPassed?: boolean;
+      unitLandedCostRub?: number;
+      targetSellPriceRub?: number;
+      stoPriceRub?: number;
+    },
+  ): Observable<InventoryItemDto> {
+    return this.http.patch<InventoryItemDto>(
+      `/api/operations/items/${id}`,
+      payload,
+    );
+  }
+
+  deleteInventoryItem(id: number): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(`/api/operations/items/${id}`);
+  }
+
+  recordSale(payload: RecordSalePayloadDto): Observable<SaleRecordDto> {
+    return this.http.post<SaleRecordDto>('/api/operations/sales', payload);
+  }
+
+  deleteSale(saleId: number): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(
+      `/api/operations/sales/${saleId}`,
+    );
+  }
+
+  getStoTelegramText(
+    includeInTransit = true,
+  ): Observable<{ text: string; count: number }> {
+    return this.http.get<{ text: string; count: number }>(
+      '/api/operations/export/sto-telegram',
+      {
+        params: new HttpParams().set(
+          'includeInTransit',
+          includeInTransit ? '1' : '0',
+        ),
+      },
     );
   }
 }

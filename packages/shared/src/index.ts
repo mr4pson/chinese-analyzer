@@ -368,3 +368,50 @@ export interface RecentCaptureItemDto {
   dataQuality: DataQuality;
   capturedAt: string;
 }
+
+export interface DiscoverAvitoItemDto {
+  title: string;
+  snippet?: string;
+  price: number;
+  inStock?: boolean;
+  url?: string;
+}
+
+export interface DiscoverAvitoPayloadDto {
+  brand: string;
+  model: string;
+  category?: PartCategory;
+  autoSync1688?: boolean;
+  pageUrl: string;
+  query: string;
+  items: DiscoverAvitoItemDto[];
+}
+
+export interface DiscoveredPartSummaryDto {
+  oemNumber: string;
+  nameRu: string;
+  ruMedianPriceRub: number;
+  listingsCount: number;
+  cnPriceCny: number | null;
+  cnQuotesSaved: number;
+  cnUrl: string;
+}
+
+export interface DiscoverAvitoResultDto {
+  itemsReceived: number;
+  spamFiltered: number;
+  trapsFiltered: number;
+  noOemSkipped: number;
+  uniqueOemsFound: number;
+  partsSaved: number;
+  cnQuotesSaved: number;
+  syncErrors: string[];
+  parts: DiscoveredPartSummaryDto[];
+  message: string;
+}
+
+export interface ClearDemoResultDto {
+  ruDeleted: number;
+  cnDeleted: number;
+  orphanPartsDeleted: number;
+}

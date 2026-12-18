@@ -11,8 +11,10 @@ import {
 } from '@nestjs/common';
 import {
   BrowserCaptureResultDto,
+  ClearDemoResultDto,
   CollectorStatusDto,
   CsvImportResultDto,
+  DiscoverAvitoResultDto,
   PartLookupDto,
   RecentCaptureItemDto,
   SyncRunResultDto,
@@ -21,7 +23,9 @@ import { IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validat
 import { Type } from 'class-transformer';
 import { BrowserCaptureService } from './browser-capture.service';
 import { CsvImporterService } from './csv-importer.service';
+import { DiscoveryService } from './discovery.service';
 import { BrowserCaptureInputDto } from './dto/browser-capture.dto';
+import { DiscoverAvitoInputDto } from './dto/discover-avito.dto';
 import { Tmapi1688CollectorService } from './tmapi-1688-collector.service';
 
 class ImportCsvDto {
@@ -45,6 +49,7 @@ export class CollectorsController {
     private readonly csvImporter: CsvImporterService,
     private readonly tmapi1688: Tmapi1688CollectorService,
     private readonly browserCapture: BrowserCaptureService,
+    private readonly discoveryService: DiscoveryService,
   ) {}
 
   @Get('status')
@@ -120,6 +125,25 @@ export class CollectorsController {
 
   @Post('sync/1688')
   async sync1688(@Body() dto: Sync1688Dto): Promise<SyncRunResultDto> {
-    return this.tmapi1688.syncCatalog(dto.limit ?? 10);
+    return this.tmapi1688.syncCatalog(dto.limit ?? 30);
+  }
+
+  @Post('sync/1688/:partId')
+  async syncSingle1688(
+    @Param('partId', ParseIntPipe) partId: number,
+  ): Promise<SyncRunResultDto> {
+    return this.tmapi1688.syncSinglePart(partId);
+  }
+
+  @Post('discover-avito')
+  async discoverAvito(
+    @Body() dto: DiscoverAvitoInputDto,
+  ): Promise<DiscoverAvitoResultDto> {
+    return this.discoveryService.discoverFromAvito(dto);
+  }
+
+  @Delete('demo-seed')
+  async clearDemoSeed(): Promise<ClearDemoResultDto> {
+    return this.discoveryService.clearDemoSeed();
   }
 }

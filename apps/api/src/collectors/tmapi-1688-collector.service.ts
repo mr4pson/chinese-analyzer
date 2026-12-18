@@ -310,4 +310,85 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       finishedAt: new Date().toISOString(),
     };
   }
+
+  async syncSinglePart(partId: number): Promise<SyncRunResultDto> {
+    const startedAt = new Date().toISOString();
+    if (!this.isConfigured()) {
+      return {
+        provider: 'tmapi_1688',
+        configured: false,
+        partsScanned: 0,
+        quotesSaved: 0,
+        trapsFiltered: 0,
+        errors: ['TMAPI_API_TOKEN не задан в .env'],
+        startedAt,
+        finishedAt: new Date().toISOString(),
+      };
+    }
+
+    const row = await this.prisma.part.findUnique({ where: { id: partId } });
+    if (!row) {
+      return {
+        provider: 'tmapi_1688',
+        configured: true,
+        partsScanned: 0,
+        quotesSaved: 0,
+        trapsFiltered: 0,
+        errors: [`Деталь #${partId} не найдена`],
+        startedAt,
+        finishedAt: new Date().toISOString(),
+      };
+    }
+
+    let quotesSaved = 0;
+    const errors: string[] = [];
+    try {
+      const quotes = await this.fetchQuotes({
+        id: row.id,
+        vehicleId: row.vehicleId,
+        oemNumber: row.oemNumber,
+        nameRu: row.nameRu,
+        nameCn: row.nameCn,
+        category: row.category,
+        weightKg: row.weightKg,
+        lengthCm: row.lengthCm,
+        widthCm: row.widthCm,
+        heightCm: row.heightCm,
+        isFragile: row.isFragile,
+        b2bStoDemand: row.b2bStoDemand,
+        crossNumbers: row.crossNumbers,
+        notes: row.notes,
+      });
+      for (const q of quotes) {
+        await this.prisma.cnMarketQuote.create({
+          data: {
+            partId: q.partId,
+            source: q.source,
+            condition: q.condition,
+            unitPriceCny: q.unitPriceCny,
+            domesticShippingCny: q.domesticShippingCny,
+            moq: q.moq,
+            sellerRating: q.sellerRating,
+            isCompleteAssembly: q.isCompleteAssembly,
+            url: q.url,
+            dataQuality: 'api_live',
+          },
+        });
+        quotesSaved += 1;
+      }
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+
+    return {
+      provider: 'tmapi_1688',
+      configured: true,
+      partsScanned: 1,
+      quotesSaved,
+      trapsFiltered: 0,
+      errors,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+    };
+  }
 }

@@ -1,5 +1,6 @@
 const API_BASE = 'http://127.0.0.1:3000';
 let extracted = null;
+let currentMode = 'single'; // 'single' | 'discover'
 
 function fmtPrice(val, currency) {
   const num = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(val);
@@ -14,12 +15,20 @@ function calcQuickMedian(items) {
   return { median: med, min: sorted[0] };
 }
 
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('modeSingleBtn').classList.toggle('active', mode === 'single');
+  document.getElementById('modeDiscoverBtn').classList.toggle('active', mode === 'discover');
+  document.getElementById('formBox').style.display = mode === 'single' ? 'block' : 'none';
+  document.getElementById('dbMatchBox').style.display = mode === 'single' ? 'block' : 'none';
+  document.getElementById('discoverBox').style.display = mode === 'discover' ? 'block' : 'none';
+}
+
 async function lookupOemInDb(oem) {
   const box = document.getElementById('dbMatchBox');
   const newPartFields = document.getElementById('newPartFields');
   if (!oem) {
-    box.style.display = 'block';
-    box.innerHTML = '<span class="amber">OEM не распознан автоматически — введите его ниже.</span>';
+    box.innerHTML = '<span class="amber">В поиске нет конкретного OEM — переключитесь на режим <strong>Discovery</strong> или введите OEM вручную.</span>';
     newPartFields.style.display = 'block';
     return;
   }
@@ -28,7 +37,6 @@ async function lookupOemInDb(oem) {
     const res = await fetch(`${API_BASE}/api/collectors/lookup?oem=${encodeURIComponent(oem)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    box.style.display = 'block';
 
     if (data.found) {
       newPartFields.style.display = 'none';
@@ -43,7 +51,6 @@ async function lookupOemInDb(oem) {
       box.innerHTML = `<span class="amber">OEM <strong>${oem}</strong> ещё нет в базе — заполните Марку и Модель ниже, чтобы добавить позицию сразу.</span>`;
     }
   } catch {
-    box.style.display = 'block';
     box.innerHTML = '<span class="red">NestJS API не отвечает на localhost:3000. Запустите <code>npm run dev:api</code>.</span>';
   }
 }
@@ -51,7 +58,7 @@ async function lookupOemInDb(oem) {
 async function init() {
   const summaryBox = document.getElementById('summaryBox');
   const sourceBadge = document.getElementById('sourceBadge');
-  const formBox = document.getElementById('formBox');
+  const modeBar = document.getElementById('modeBar');
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) {
@@ -82,8 +89,14 @@ async function init() {
     const onOrder = extracted.items.length - inStock;
 
     let extraHtml = '';
+    if (extracted.ignoredSpamCount > 0) {
+      extraHtml += `<div class="row"><span class="muted">Отсечено SEO-заглушек:</span><span class="amber">${extracted.ignoredSpamCount}</span></div>`;
+    }
     if (extracted.ignoredSimilarCount > 0) {
       extraHtml += `<div class="row"><span class="muted">Отброшено «Похожих»:</span><span class="amber">${extracted.ignoredSimilarCount}</span></div>`;
+    }
+    if (extracted.source === 'avito') {
+      extraHtml += `<div class="row"><span class="muted">Уникальных реальных OEM:</span><strong class="green">${extracted.uniqueOemsCount || 0}</strong></div>`;
     }
     if (extracted.warning) {
       extraHtml += `<div class="amber" style="margin-top:8px;line-height:1.35;">${extracted.warning}</div>`;
@@ -95,19 +108,34 @@ async function init() {
 
     summaryBox.innerHTML = `
       <div class="row"><span class="muted">Запрос:</span><span>${(extracted.query || '—').slice(0, 34)}</span></div>
-      <div class="row"><span class="muted">Точных карточек:</span><strong>${extracted.items.length}</strong></div>
-      <div class="row"><span class="muted">Сырая медиана / мин:</span><span>${fmtPrice(stats.median, extracted.currency)} / ${fmtPrice(stats.min, extracted.currency)}</span></div>
+      <div class="row"><span class="muted">Чистых карточек:</span><strong>${extracted.items.length}</strong></div>
+      <div class="row"><span class="muted">Медиана / мин:</span><span>${fmtPrice(stats.median, extracted.currency)} / ${fmtPrice(stats.min, extracted.currency)}</span></div>
       <div class="row"><span class="muted">В наличии / под заказ:</span><span>${inStock} / ${onOrder}</span></div>
       ${extraHtml}
     `;
 
-    formBox.style.display = 'block';
-    const sendBtn = document.getElementById('sendBtn');
-    sendBtn.disabled = extracted.items.length === 0;
+    // Fill inputs
     const oemInput = document.getElementById('oemInput');
     oemInput.value = extracted.detectedOem || '';
-    await lookupOemInDb(oemInput.value);
+    document.getElementById('discBrandInput').value = extracted.guessedBrand || '';
+    document.getElementById('discModelInput').value = extracted.guessedModel || '';
+    document.getElementById('brandInput').value = extracted.guessedBrand || '';
+    document.getElementById('modelInput').value = extracted.guessedModel || '';
 
+    document.getElementById('sendBtn').disabled = extracted.items.length === 0;
+    document.getElementById('discoverBtn').disabled = extracted.items.length === 0;
+
+    if (extracted.source === 'avito') {
+      modeBar.style.display = 'grid';
+      // Auto-select Discovery if searching by brand/model words (no exact OEM in query)
+      const autoDiscover = !extracted.detectedOem && extracted.uniqueOemsCount > 0;
+      setMode(autoDiscover ? 'discover' : 'single');
+    } else {
+      modeBar.style.display = 'none';
+      setMode('single');
+    }
+
+    await lookupOemInDb(oemInput.value);
     oemInput.addEventListener('change', () => lookupOemInDb(oemInput.value.trim()));
   } catch (err) {
     sourceBadge.textContent = 'Ошибка';
@@ -115,12 +143,15 @@ async function init() {
   }
 }
 
+document.getElementById('modeSingleBtn').addEventListener('click', () => setMode('single'));
+document.getElementById('modeDiscoverBtn').addEventListener('click', () => setMode('discover'));
+
 document.getElementById('sendBtn').addEventListener('click', async () => {
   if (!extracted) return;
   const statusMsg = document.getElementById('statusMsg');
   const btn = document.getElementById('sendBtn');
   btn.disabled = true;
-  statusMsg.innerHTML = '<span class="muted">Отправляю в NestJS и очищаю ловушки...</span>';
+  statusMsg.innerHTML = '<span class="muted">Отправляю в NestJS...</span>';
 
   const payload = {
     source: extracted.source,
@@ -144,14 +175,66 @@ document.getElementById('sendBtn').addEventListener('click', async () => {
     if (res.ok && data.saved) {
       statusMsg.innerHTML = `
         <span class="green"><strong>${data.message}</strong></span><br />
-        <span class="muted">Использовано: ${data.itemsUsed} из ${data.itemsReceived} | Ловушек отсечено: ${data.trapsFiltered} | Выбросов: ${data.outliersFiltered}</span><br />
-        <span class="green">Итоговая медиана: ${fmtPrice(data.medianPrice, data.currency)}</span>
+        <span class="muted">Использовано: ${data.itemsUsed}/${data.itemsReceived} | Ловушек: ${data.trapsFiltered} | Выбросов: ${data.outliersFiltered}</span><br />
+        <span class="green">Медиана: ${fmtPrice(data.medianPrice, data.currency)}</span>
       `;
     } else {
       statusMsg.innerHTML = `<span class="amber">${data.message || data.error || 'Не удалось сохранить'}</span>`;
     }
   } catch (err) {
-    statusMsg.innerHTML = `<span class="red">Ошибка сети: ${err?.message || err}. Проверьте, что API работает на localhost:3000.</span>`;
+    statusMsg.innerHTML = `<span class="red">Ошибка сети: ${err?.message || err}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('discoverBtn').addEventListener('click', async () => {
+  if (!extracted) return;
+  const brand = document.getElementById('discBrandInput').value.trim();
+  const model = document.getElementById('discModelInput').value.trim();
+  const msg = document.getElementById('discStatusMsg');
+  if (!brand || !model) {
+    msg.innerHTML = '<span class="amber">Укажите Марку и Модель авто (например, Geely и Monjaro).</span>';
+    return;
+  }
+
+  const btn = document.getElementById('discoverBtn');
+  btn.disabled = true;
+  const autoSync = document.getElementById('autoSync1688Check').checked;
+  msg.innerHTML = autoSync
+    ? '<span class="muted">Извлекаю реальные OEM и запрашиваю цены на 1688 (10–25 сек)...</span>'
+    : '<span class="muted">Сохраняю реальные OEM в PostgreSQL...</span>';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/collectors/discover-avito`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        brand,
+        model,
+        autoSync1688: autoSync,
+        pageUrl: extracted.pageUrl,
+        query: extracted.query,
+        items: extracted.items,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msg.innerHTML = `<span class="red">Ошибка: ${data.message || res.status}</span>`;
+    } else {
+      const rowsHtml = (data.parts || [])
+        .map(
+          (p) =>
+            `<div class="row"><span>${p.oemNumber}</span><span>${fmtPrice(p.ruMedianPriceRub, 'RUB')} / ${p.cnPriceCny ? fmtPrice(p.cnPriceCny, 'CNY') : 'нет 1688'}</span></div>`,
+        )
+        .join('');
+      msg.innerHTML = `
+        <div class="${data.partsSaved > 0 ? 'green' : 'amber'}"><strong>${data.message}</strong></div>
+        ${rowsHtml ? `<div class="disc-list">${rowsHtml}</div>` : ''}
+      `;
+    }
+  } catch (err) {
+    msg.innerHTML = `<span class="red">Ошибка сети: ${err?.message || err}</span>`;
   } finally {
     btn.disabled = false;
   }
@@ -168,7 +251,7 @@ document.getElementById('copyBtn').addEventListener('click', async () => {
   };
   await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
   document.getElementById('statusMsg').innerHTML =
-    '<span class="green">JSON скопирован! Вставьте его во вкладке «3. Сбор данных» в дашборде.</span>';
+    '<span class="green">JSON скопирован!</span>';
 });
 
 init();

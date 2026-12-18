@@ -7,7 +7,7 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      width: 390px;
+      width: 400px;
       background: #0b1020;
       color: #e8eefc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -15,7 +15,19 @@
       padding: 14px;
     }
     h1 { margin: 0 0 4px; font-size: 15px; }
-    .sub { color: #93a4c8; font-size: 12px; margin-bottom: 12px; }
+    .sub { color: #93a4c8; font-size: 12px; margin-bottom: 10px; }
+    .mode-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .mode-btn {
+      background: #131a2e;
+      border: 1px solid #283559;
+      color: #93a4c8;
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
     .box {
       background: #131a2e;
       border: 1px solid #283559;
@@ -23,7 +35,7 @@
       padding: 11px;
       margin-bottom: 10px;
     }
-    .row { display: flex; justify-content: space-between; margin: 4px 0; font-size: 12px; }
+    .row { display: flex; justify-content: space-between; margin: 4px 0; font-size: 12px; gap: 8px; }
     .muted { color: #93a4c8; }
     .green { color: #4ade80; }
     .amber { color: #fbbf24; }
@@ -51,6 +63,7 @@
       cursor: pointer;
       margin-top: 8px;
     }
+    .btn-green { background: #16a34a; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-ghost {
       background: #1b2440;
@@ -67,7 +80,17 @@
       background: rgba(59,130,246,0.2);
       color: #60a5fa;
     }
-    #statusMsg { margin-top: 8px; font-size: 12px; line-height: 1.4; }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: #e8eefc;
+      margin-top: 8px;
+    }
+    .check-row input { width: auto; }
+    .disc-list { max-height: 140px; overflow-y: auto; margin-top: 8px; border-top: 1px solid #283559; padding-top: 6px; font-size: 11px; }
+    #statusMsg, #discStatusMsg { margin-top: 8px; font-size: 12px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -75,11 +98,17 @@
     <h1>Chinese Analyzer Clipper</h1>
     <span id="sourceBadge" class="badge">Сканирую...</span>
   </div>
-  <div class="sub">Авито / ZZAP / 1688 / Taobao → PostgreSQL</div>
+  <div class="sub">Анти-заглушка + Discovery реальных OEM → PostgreSQL + 1688 API</div>
+
+  <div id="modeBar" class="mode-bar" style="display:none;">
+    <button id="modeSingleBtn" class="mode-btn">Точный OEM</button>
+    <button id="modeDiscoverBtn" class="mode-btn">Discovery (Сбор OEM)</button>
+  </div>
 
   <div id="summaryBox" class="box">Сканирую открытую вкладку...</div>
   <div id="dbMatchBox" class="box" style="display:none;"></div>
 
+  <!-- Mode 1: Single Exact OEM -->
   <div id="formBox" class="box" style="display:none;">
     <div class="grid-2">
       <div>
@@ -106,9 +135,23 @@
       <input id="nameRuInput" placeholder="Камера передняя 360" />
     </div>
 
-    <button id="sendBtn" class="btn">Отправить в Analyzer (PostgreSQL)</button>
+    <button id="sendBtn" class="btn">Отправить замер в PostgreSQL</button>
     <button id="copyBtn" class="btn btn-ghost">Скопировать JSON в буфер</button>
     <div id="statusMsg"></div>
+  </div>
+
+  <!-- Mode 2: Avito Discovery (Extract Real OEMs + Auto 1688 Sync) -->
+  <div id="discoverBox" class="box" style="display:none;">
+    <div class="grid-2">
+      <div><label>Марка авто *</label><input id="discBrandInput" placeholder="Geely" /></div>
+      <div><label>Модель авто *</label><input id="discModelInput" placeholder="Monjaro" /></div>
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="autoSync1688Check" checked />
+      Сразу прогнать найденные OEM через 1688 API (TMAPI)
+    </label>
+    <button id="discoverBtn" class="btn btn-green">Собрать реальные OEM + цены 1688</button>
+    <div id="discStatusMsg"></div>
   </div>
 
   <a href="http://localhost:4200" target="_blank" style="display:block;text-align:center;color:#93c5fd;font-size:12px;margin-top:8px;text-decoration:none;">

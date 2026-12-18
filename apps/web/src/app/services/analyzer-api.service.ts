@@ -5,6 +5,7 @@ import {
   AnalyzeResponseDto,
   BrowserCapturePayloadDto,
   BrowserCaptureResultDto,
+  ClearDemoResultDto,
   CollectorStatusDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
@@ -82,10 +83,21 @@ export class AnalyzerApiService {
     });
   }
 
-  sync1688(limit = 10): Observable<SyncRunResultDto> {
+  sync1688(limit = 30): Observable<SyncRunResultDto> {
     return this.http.post<SyncRunResultDto>('/api/collectors/sync/1688', {
       limit,
     });
+  }
+
+  syncSingle1688(partId: number): Observable<SyncRunResultDto> {
+    return this.http.post<SyncRunResultDto>(
+      `/api/collectors/sync/1688/${partId}`,
+      {},
+    );
+  }
+
+  clearDemoSeed(): Observable<ClearDemoResultDto> {
+    return this.http.delete<ClearDemoResultDto>('/api/collectors/demo-seed');
   }
 
   submitBrowserCapture(

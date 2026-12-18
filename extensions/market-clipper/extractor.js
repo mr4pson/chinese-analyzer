@@ -1,6 +1,8 @@
 /**
  * Injected on-demand into the active tab (Avito, ZZAP, 1688, Taobao, Xianyu)
- * when the user clicks the extension icon. Returns structured capture payload.
+ * when the user clicks the extension icon. Supports both:
+ *  - Exact OEM capture mode
+ *  - Avito Discovery mode (extracts real OEMs from category/model search pages)
  */
 function extractPageMarketData() {
   const host = location.hostname.toLowerCase();
@@ -26,25 +28,115 @@ function extractPageMarketData() {
     return Number.isFinite(num) ? num : 0;
   }
 
-  function extractOemFromText(text) {
-    if (!text) return '';
+  function extractAllOems(text) {
+    if (!text) return [];
     const upper = String(text).toUpperCase().trim();
     const patterns = [
-      /\b\d{10}\b/,
-      /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/,
-      /\b\d{9}[A-Z]{1,3}\b/,
-      /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/,
-      /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/, // Haval/GWM/Tank e.g. 3641100XKN01A, 4121100XST01A
+      /\b\d{10}\b/g,
+      /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/g,
+      /\b\d{9}[A-Z]{1,3}\b/g,
+      /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/g,
+      /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/g,
     ];
+    const found = [];
     for (const p of patterns) {
-      const m = upper.match(p);
-      if (m) return m[0];
+      const matches = upper.match(p) || [];
+      for (const m of matches) {
+        if (/^9\d{9}$/.test(m)) continue; // skip Russian phone numbers
+        if (!found.includes(m)) found.push(m);
+      }
     }
-    // Fallback for standalone OEM search query token
-    if (/^[A-Z0-9][A-Z0-9-]{5,19}$/.test(upper) && /\d{4,}/.test(upper)) {
-      return upper;
+    if (
+      found.length === 0 &&
+      /^[A-Z0-9][A-Z0-9-]{5,19}$/.test(upper) &&
+      /\d{4,}/.test(upper) &&
+      !/^9\d{9}$/.test(upper)
+    ) {
+      found.push(upper);
     }
-    return '';
+    return found;
+  }
+
+  function isAvitoStorefrontSpam(title, snippet) {
+    const cleanTitle = (title || '').trim();
+    const lowTitle = cleanTitle.toLowerCase();
+    const lowAll = `${cleanTitle} ${snippet || ''}`.toLowerCase();
+
+    const partNouns = [
+      'фара', 'фонарь', 'камера', 'радар', 'лидар', 'датчик', 'зеркало',
+      'ручка', 'замок', 'блок', 'стойка', 'пневмо', 'компрессор',
+      'амортизатор', 'рычаг', 'ступиц', 'бампер', 'решетка', 'решётка',
+      'радиатор', 'насос', 'привод', 'суппорт', 'фильтр', 'колодк',
+    ];
+    const hasNoun = partNouns.some((n) => lowTitle.includes(n));
+
+    if (!hasNoun) {
+      if (
+        /^(авто)?запчасти\s+(на\s+|для\s+)?[a-zа-яё0-9\s/.,-]{2,60}$/i.test(cleanTitle) ||
+        /^(оригинальные\s+)?(авто)?запчасти\s+(из\s+|в\s+наличии|под\s+заказ|оптом|новые|б\/у)/i.test(cleanTitle) ||
+        /^(разбор|авторазбор|разборка)\s+/i.test(cleanTitle) ||
+        /^подбор\s+(авто)?запчастей/i.test(cleanTitle)
+      ) {
+        return true;
+      }
+    }
+
+    const spamPhrases = [
+      'занимаемся подбором запчастей',
+      'при заказе необходимо уточнить наличие и цену',
+      'цена может меняться',
+      'уточняйте наличие и цену',
+      'уточнить наличие и цену',
+      'цены уточняйте',
+      'пришлите vin',
+      'на все модели',
+      'всех моделей',
+    ];
+    if (spamPhrases.some((ph) => lowAll.includes(ph))) {
+      return true;
+    }
+
+    const oems = extractAllOems(`${cleanTitle} ${snippet || ''}`);
+    if (oems.length >= 4) return true;
+
+    return false;
+  }
+
+  function guessBrandModel(queryText) {
+    const low = (queryText || '').toLowerCase();
+    const presets = [
+      ['geely', 'monjaro', 'Geely', 'Monjaro'],
+      ['geely', 'coolray', 'Geely', 'Coolray'],
+      ['geely', 'tugella', 'Geely', 'Tugella'],
+      ['geely', 'atlas', 'Geely', 'Atlas'],
+      ['lixiang', 'l9', 'Lixiang', 'L7/L9'],
+      ['lixiang', 'l7', 'Lixiang', 'L7/L9'],
+      ['lixiang', 'l6', 'Lixiang', 'L6'],
+      ['li ', 'l9', 'Lixiang', 'L7/L9'],
+      ['zeekr', '001', 'Zeekr', '001'],
+      ['zeekr', '009', 'Zeekr', '009'],
+      ['haval', 'jolion', 'Haval', 'Jolion'],
+      ['haval', 'f7', 'Haval', 'F7'],
+      ['haval', 'dargo', 'Haval', 'Dargo'],
+      ['chery', 'tiggo 7', 'Chery', 'Tiggo 7 Pro Max'],
+      ['chery', 'tiggo 8', 'Chery', 'Tiggo 8 Pro Max'],
+      ['changan', 'uni-k', 'Changan', 'UNI-K'],
+      ['changan', 'uni-v', 'Changan', 'UNI-V'],
+      ['tank', '300', 'Tank', '300'],
+      ['tank', '500', 'Tank', '500'],
+      ['voyah', 'free', 'Voyah', 'Free'],
+      ['omoda', 'c5', 'Omoda', 'C5'],
+      ['jetour', 't2', 'Jetour', 'T2'],
+      ['jetour', 'dashing', 'Jetour', 'Dashing'],
+      ['exeed', 'txl', 'Exeed', 'TXL'],
+      ['byd', 'song', 'BYD', 'Song Plus'],
+    ];
+    for (const [bMatch, mMatch, brand, model] of presets) {
+      if (low.includes(bMatch) && low.includes(mMatch)) {
+        return { brand, model };
+      }
+    }
+    return { brand: '', model: '' };
   }
 
   const source = detectSource();
@@ -63,13 +155,10 @@ function extractPageMarketData() {
   let query = '';
   let warning = '';
   let ignoredSimilarCount = 0;
+  let ignoredSpamCount = 0;
 
   const sp = new URLSearchParams(location.search);
-  query =
-    sp.get('q') ||
-    sp.get('keywords') ||
-    sp.get('keyword') ||
-    '';
+  query = sp.get('q') || sp.get('keywords') || sp.get('keyword') || '';
 
   if (!query && location.hash) {
     const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -83,8 +172,6 @@ function extractPageMarketData() {
       if (inp && inp.value) query = inp.value.trim();
     }
 
-    // Find boundary of "Похожие объявления рядом и в других городах" / recommendations
-    // so we NEVER mix unrelated Mazda/Europe recommendations into exact OEM stats!
     let similarBoundary = document.querySelector('[data-marker="items-extra"]');
     if (!similarBoundary) {
       const headings = document.querySelectorAll('h2, h3, [data-marker*="header"], [data-marker*="title"], div');
@@ -120,13 +207,29 @@ function extractPageMarketData() {
         const priceMeta = card.querySelector('meta[itemprop="price"]');
         const priceEl = card.querySelector('[data-marker="item-price"]');
         const linkEl = card.querySelector('a[data-marker="item-title"], a[itemprop="url"]');
+        const descEl = card.querySelector('meta[itemprop="description"], p[class*="description"], [class*="description"]');
 
         const title = (titleEl?.textContent || '').trim();
+        const snippet = (
+          descEl?.getAttribute?.('content') ||
+          descEl?.textContent ||
+          card.textContent ||
+          ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 320);
+
         const price = priceMeta
           ? parseNumber(priceMeta.getAttribute('content'))
           : parseNumber(priceEl?.textContent || '');
 
         if (!title || price < 50) return;
+
+        if (isAvitoStorefrontSpam(title, snippet)) {
+          ignoredSpamCount += 1;
+          return;
+        }
 
         const fullText = (card.textContent || '').toLowerCase();
         const isOnOrder =
@@ -137,6 +240,7 @@ function extractPageMarketData() {
 
         items.push({
           title,
+          snippet,
           price,
           currency: 'RUB',
           inStock: !isOnOrder,
@@ -146,10 +250,12 @@ function extractPageMarketData() {
 
       if (items.length === 0 && ignoredSimilarCount > 0) {
         warning =
-          `Точных совпадений на Авито в этом регионе нет (проигнорировано ${ignoredSimilarCount} «Похожих объявлений» от других авто, чтобы не портить статистику). Откройте поиск по всей России!`;
+          `Точных совпадений на Авито нет (отброшено ${ignoredSimilarCount} «Похожих объявлений» и ${ignoredSpamCount} заглушек).`;
+      } else if (items.length === 0 && ignoredSpamCount > 0) {
+        warning =
+          `Найдено ${ignoredSpamCount} объявлений-заглушек («Запчасти ...» / «уточняйте цену»), все они отброшены. Реальных карточек этого товара нет.`;
       }
     } else {
-      // Single Avito item page
       const title = (document.querySelector('h1[data-marker="item-view/title-info"], h1')?.textContent || '').trim();
       const priceEl = document.querySelector('[data-marker="item-view/item-price"], [itemprop="price"]');
       const price = priceEl?.getAttribute('content')
@@ -157,12 +263,13 @@ function extractPageMarketData() {
         : parseNumber(priceEl?.textContent || '');
       const todayEl = document.querySelector('[data-marker="item-view/today-views"]');
       const viewsToday = todayEl ? parseNumber(todayEl.textContent) : undefined;
-      const bodyText = (document.body?.innerText || '').toLowerCase();
-      const isOnOrder = bodyText.includes('под заказ') || bodyText.includes('из китая');
+      const bodyText = (document.body?.innerText || '').slice(0, 1500);
+      const isOnOrder = bodyText.toLowerCase().includes('под заказ') || bodyText.toLowerCase().includes('из китая');
 
-      if (title && price >= 50) {
+      if (title && price >= 50 && !isAvitoStorefrontSpam(title, bodyText)) {
         items.push({
           title,
+          snippet: bodyText.slice(0, 320),
           price,
           currency: 'RUB',
           inStock: !isOnOrder,
@@ -218,7 +325,7 @@ function extractPageMarketData() {
 
     if (items.length === 0 && hasBrandPicker) {
       warning =
-        'На ZZAP открыто окно «Нужно обязательно что-то выбрать». Кликните нужный бренд (например, HAVAL или GREAT WALL), дождитесь таблицы цен и снова нажмите на иконку расширения.';
+        'На ZZAP открыто окно «Нужно обязательно что-то выбрать». Кликните нужный бренд, дождитесь таблицы цен и снова откройте расширение.';
     }
   }
 
@@ -287,20 +394,20 @@ function extractPageMarketData() {
 
     if (items.length === 0 && isLoginWall) {
       warning =
-        '1688 / Taobao требует авторизацию. Войдите по QR-коду через приложение Taobao / 1688 / Alipay (один раз в браузере), либо добавьте TMAPI_API_TOKEN в .env для автосбора без логина.';
+        '1688 / Taobao требует авторизацию. Используйте ваш TMAPI_API_TOKEN в дашборде (автосбор без логина)!';
     }
   }
 
-  let detectedOem = extractOemFromText(query);
-  if (!detectedOem) {
-    for (const it of items) {
-      const found = extractOemFromText(it.title);
-      if (found) {
-        detectedOem = found;
-        break;
-      }
-    }
+  const queryOems = extractAllOems(query);
+  const detectedOem = queryOems[0] || '';
+
+  const uniqueOemsSet = new Set();
+  for (const it of items) {
+    const found = extractAllOems(`${it.title} ${it.snippet || ''}`);
+    if (found.length > 0) uniqueOemsSet.add(found[0]);
   }
+
+  const guessed = guessBrandModel(query || document.title);
 
   return {
     supported: true,
@@ -309,7 +416,11 @@ function extractPageMarketData() {
     pageUrl: url,
     query: query || document.title,
     detectedOem,
+    uniqueOemsCount: uniqueOemsSet.size,
+    guessedBrand: guessed.brand,
+    guessedModel: guessed.model,
     ignoredSimilarCount,
+    ignoredSpamCount,
     warning,
     items: items.slice(0, 60),
   };

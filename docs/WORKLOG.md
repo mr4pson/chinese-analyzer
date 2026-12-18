@@ -60,6 +60,12 @@
   - **UI и контроль данных**: раздельные бейджи `РФ ✓` / `КНР ✓`, поиск по OEM/марке в таблице рейтинга и кнопка **«Удалить»** (`DELETE /api/collectors/captures/:market/:id`) в ленте замеров для удаления ошибочных снимков в 1 клик.
   - **TMAPI 1688 API (`401 Authorization Required`)**: исправлена авторизация в `Tmapi1688CollectorService` — добавлен HTTP-заголовок `apikey` (поверх `apiToken`), перевод базового URL на `https://api.tmapi.top`, парсинг `price_info.sale_price` / `quantity_prices` / `product_url`, запасной поиск по `nameCn` и фолбэк `/1688/global/search/items`.
 
+### Сессия 2 (продолжение): Анти-заглушка Авито, Discovery реальных OEM + автопрогон 1688 и очистка DEMO
+- [x] Добавлен фильтр SEO-витрин / объявлений-заглушек Авито (`isStorefrontSpam` в `OemTextParserService` и `isAvitoStorefrontSpam` в `extensions/market-clipper/extractor.js`) — отсекает «Запчасти Zeekr», «Запчасти на Geely...», «подбор запчастей», «уточнить наличие и цену», «цена может меняться» и мульти-артикульный спам (4+ OEM в одном объявлении).
+- [x] Реализован конвейер **Avito Discovery → TMAPI 1688** (`DiscoveryService`, `POST /api/collectors/discover-avito`): извлекает 100% реальные OEM со страниц выдачи Авито, автоматически оценивает категорию/вес/китайское название, сохраняет в PostgreSQL и сразу запрашивает оптовые цены на 1688.
+- [x] Добавлена очистка учебных данных (`DELETE /api/collectors/demo-seed`, кнопка **«Очистить DEMO»** в Angular), обновление 1688 по одному OEM (`POST /api/collectors/sync/1688/:partId`), кликабельная ссылка на найденную карточку 1688 в модалке «Разбор» и 16 готовых пресетов поиска в Angular.
+- [x] Обновлено Chrome-расширение MV3 (`extensions/market-clipper/`): двухрежимный popup (**«Точный OEM»** и **«Discovery (Сбор OEM)»**) с автоопределением марки/модели.
+
 ### Следующие шаги (Сессия 3)
 - [ ] Установить расширение `extensions/market-clipper` в Chrome и снять реальные цены по 10–15 топ-OEM (Авито + ZZAP + 1688/Taobao).
 - [ ] Добавить модуль учёта партий, склада в Москве и фактических продаж (P&L трекер + генерация прайс-листа «в наличии» для рассылки в СТО).

@@ -1,15 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Chinese Auto Parts Analyzer Clipper",
-  "version": "0.2.0",
-  "description": "1-клик снятие цен, наличия и OEM с Авито, ZZAP, 1688, Taobao и Xianyu прямо в локальный NestJS + PostgreSQL анализатор.",
+  "version": "0.3.0",
+  "description": "1-клик снятие цен, наличия и OEM с Авито, ZZAP, 1688, Taobao и Xianyu в локальный или удалённый сервер Analyzer.",
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "storage"
   ],
   "host_permissions": [
     "http://127.0.0.1:3000/*",
-    "http://localhost:3000/*"
+    "http://localhost:3000/*",
+    "http://*/*",
+    "https://*/*"
   ],
   "action": {
     "default_popup": "popup.html",

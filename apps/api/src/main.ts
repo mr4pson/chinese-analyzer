@@ -6,7 +6,10 @@ import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  const allowedOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:4200';
+  const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:4200')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.enableCors({
     origin: (
       origin: string | undefined,
@@ -14,7 +17,8 @@ async function bootstrap(): Promise<void> {
     ) => {
       if (
         !origin ||
-        origin === allowedOrigin ||
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(origin) ||
         origin.startsWith('http://localhost:') ||
         origin.startsWith('http://127.0.0.1:') ||
         origin.startsWith('chrome-extension://') ||
@@ -27,6 +31,7 @@ async function bootstrap(): Promise<void> {
         callback(null, false);
       }
     },
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-access-key'],
   });
   app.useGlobalPipes(
     new ValidationPipe({

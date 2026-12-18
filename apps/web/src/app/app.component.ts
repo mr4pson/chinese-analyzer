@@ -27,6 +27,7 @@ import {
   AnalyzeFilters,
   AnalyzerApiService,
 } from './services/analyzer-api.service';
+import { ACCESS_KEY_STORAGE_KEY } from './interceptors/access-key.interceptor';
 
 type ActiveTab = 'ranking' | 'portfolio' | 'addQuote' | 'roadmap' | 'operations';
 
@@ -43,6 +44,8 @@ export class AppComponent implements OnInit {
   readonly activeTab = signal<ActiveTab>('ranking');
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  readonly authRequired = signal<boolean>(false);
+  accessKeyInput = localStorage.getItem(ACCESS_KEY_STORAGE_KEY) ?? '';
   readonly data = signal<AnalyzeResponseDto | null>(null);
   readonly selectedOpportunity = signal<PartOpportunityDto | null>(null);
   readonly item1688Detail = signal<Item1688DetailDto | null>(null);
@@ -189,15 +192,21 @@ export class AppComponent implements OnInit {
   }
 
   buyerOrderPortfolioUrl(): string {
-    return `/api/operations/export/buyer-order?budget=${encodeURIComponent(String(this.filters.budget))}&cnyRate=${encodeURIComponent(String(this.filters.cnyRate))}`;
+    return this.withAccessKey(
+      `/api/operations/export/buyer-order?budget=${encodeURIComponent(String(this.filters.budget))}&cnyRate=${encodeURIComponent(String(this.filters.cnyRate))}`,
+    );
   }
 
   buyerOrderBatchUrl(batchId: number): string {
-    return `/api/operations/export/buyer-order?batchId=${batchId}`;
+    return this.withAccessKey(
+      `/api/operations/export/buyer-order?batchId=${batchId}`,
+    );
   }
 
   stoPricelistCsvUrl(includeInTransit = true): string {
-    return `/api/operations/export/sto-pricelist?includeInTransit=${includeInTransit ? '1' : '0'}`;
+    return this.withAccessKey(
+      `/api/operations/export/sto-pricelist?includeInTransit=${includeInTransit ? '1' : '0'}`,
+    );
   }
 
   copyStoTelegramPriceList(includeInTransit = true): void {
@@ -617,16 +626,43 @@ export class AppComponent implements OnInit {
 
     this.api.analyze(this.filters).subscribe({
       next: (res) => {
+        this.authRequired.set(false);
         this.data.set(res);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set(
-          'Не удалось подключиться к NestJS API (/api/analyze). Убедитесь, что PostgreSQL и сервер API запущены (`npm run db:up` и `npm run dev:api`).',
-        );
+      error: (err) => {
+        if (err?.status === 401) {
+          this.authRequired.set(true);
+          this.error.set(null);
+        } else {
+          this.error.set(
+            'Не удалось подключиться к NestJS API (/api/analyze). Убедитесь, что PostgreSQL и сервер API запущены.',
+          );
+        }
         this.loading.set(false);
       },
     });
+  }
+
+  saveAccessKey(): void {
+    const key = this.accessKeyInput.trim();
+    if (key) {
+      localStorage.setItem(ACCESS_KEY_STORAGE_KEY, key);
+    } else {
+      localStorage.removeItem(ACCESS_KEY_STORAGE_KEY);
+    }
+    this.authRequired.set(false);
+    this.loadAnalysis();
+    this.loadCollectorStatus();
+    this.loadRecentCaptures();
+    this.loadOperations();
+  }
+
+  private withAccessKey(url: string): string {
+    const key = localStorage.getItem(ACCESS_KEY_STORAGE_KEY)?.trim();
+    if (!key) return url;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}accessKey=${encodeURIComponent(key)}`;
   }
 
   submitQuote(): void {

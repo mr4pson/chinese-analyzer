@@ -92,7 +92,17 @@
   - **Экспорт прайс-листа для СТО Москвы** (`GET /api/operations/export/sto-pricelist` Excel/CSV + `GET /api/operations/export/sto-telegram` готовый текст для рассылки в Telegram/WhatsApp).
 - [x] В Angular 19 добавлена вкладка **«5. Партии, Склад и P&L»**, кнопка **«+ В партию»** в рейтинге, кнопки **«Скачать бланк байеру»** и **«Создать партию из плана»** на вкладке портфеля и модалка фиксации продажи.
 - [x] Добавлены юнит-тесты `operations.service.spec.ts` (итого 8 файлов, 21 тест Vitest).
+- [x] Устранены 2 ошибки эксплуатации в Mini-ERP:
+  - `P2024` (таймаут пула соединений Prisma при экспорте бланка байеру) — `AnalyticsService.getStats()` переписан на 1 агрегирующий `$queryRaw`, `analyze()` выполняется последовательно на 1 соединении;
+  - `P2002` (конфликт `PurchaseBatch.code` после удаления партии) — генерация `BATCH-YYYYMM-NNN` переведена с `count + 1` на `maxSeq + 1`.
 
-### Следующие шаги (Сессия 4)
+### Сессия 4: Production Docker-деплой на VPS (Ubuntu 24.04 / 2 GB RAM / 20 GB SSD) и защита доступом
+- [x] Добавлен опциональный глобальный `AccessKeyGuard` (`apps/api/src/common/access-key.guard.ts`) + юнит-тесты (`access-key.guard.spec.ts`): при пустом `APP_ACCESS_KEY` локальная разработка работает без пароля, при заданном на сервере защищает все эндпоинты `/api/*` (через заголовок `x-access-key` или `?accessKey=` для CSV-экспорта), оставляя `/api/health` открытым для Docker healthcheck.
+- [x] В Angular 19 добавлен HTTP-интерцептор `accessKeyInterceptor` и экран ввода `APP_ACCESS_KEY` при `401` (ключ сохраняется в `localStorage`, прокидывается во все API-запросы и ссылки скачивания CSV).
+- [x] Обновлено Chrome-расширение `Chinese Analyzer Clipper` (`v0.3.0`): добавлена панель настроек **«Сервер»** (URL удалённого сервера + ключ доступа в `chrome.storage.local`), поддержка отправки на удалённый VPS без пересборки расширения.
+- [x] Подготовлен компактный продакшен-комплект для VPS: `.dockerignore`, multi-stage `deploy/Dockerfile.api` (Node 22 Alpine + Prisma + `--max-old-space-size=384`), `deploy/Dockerfile.web` (Angular prod build → Nginx 1.27 Alpine), `deploy/nginx.conf` (gzip + reverse proxy `/api/`), `docker-compose.prod.yml` (лимиты RAM 384M/512M/128M, тюнинг PostgreSQL 16 под 2 GB ОЗУ, ротация логов, скрытый порт БД) и пошаговая инструкция `docs/DEPLOY.md` (swap 2 GB, запуск, миграция локальной базы на VPS, подключение расширения).
+
+### Следующие шаги (Сессия 5)
+- [ ] Развернуть проект на Ubuntu VPS по `docs/DEPLOY.md`, перенести локальную базу PostgreSQL и подключить Chrome-расширение.
 - [ ] Сформировать первую пилотную партию на 100–150 тыс. ₽ из проверенных позиций (камеры Geely `8889021206` / `7088103800`, Jetour T2 `F26-2901020` / `F26-4433020` / `F26-4421010`), выгрузить бланк CSV и отправить 2–3 байерам в Гуанчжоу.
 - [ ] Подключить планировщик `@nestjs/schedule` для графиков истории цен/просмотров и Telegram-бота алертов.

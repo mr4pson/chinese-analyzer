@@ -70,6 +70,28 @@
     </div>
   </section>
 
+  @if (authRequired()) {
+    <div class="modal-bg">
+      <div class="modal" style="max-width:420px;">
+        <h3 style="margin:0 0 8px;">Вход в Chinese Analyzer</h3>
+        <p class="muted-sm" style="margin:0 0 12px;">
+          На сервере включена защита ключом доступа (<code>APP_ACCESS_KEY</code>). Введите ключ один раз — он сохранится в браузере.
+        </p>
+        <form (ngSubmit)="saveAccessKey()" style="display:flex;flex-direction:column;gap:10px;">
+          <input
+            type="password"
+            name="accessKeyInput"
+            [(ngModel)]="accessKeyInput"
+            placeholder="Введите APP_ACCESS_KEY..."
+            required
+            style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:8px;font-size:13px;"
+          />
+          <button type="submit" class="btn">Войти</button>
+        </form>
+      </div>
+    </div>
+  }
+
   @if (error(); as errMsg) {
     <div class="alert-error">{{ errMsg }}</div>
   }

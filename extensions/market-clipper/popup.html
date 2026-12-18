@@ -96,9 +96,20 @@
 <body>
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <h1>Chinese Analyzer Clipper</h1>
-    <span id="sourceBadge" class="badge">Сканирую...</span>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button id="toggleSettingsBtn" title="Настройки сервера" style="background:#1b2440;border:1px solid #283559;color:#93c5fd;border-radius:6px;padding:2px 7px;font-size:11px;cursor:pointer;">Сервер</button>
+      <span id="sourceBadge" class="badge">Сканирую...</span>
+    </div>
   </div>
   <div class="sub">Анти-заглушка + Discovery реальных OEM → PostgreSQL + 1688 API</div>
+
+  <div id="settingsBox" class="box" style="display:none;">
+    <label style="margin-top:0;">URL сервера (локальный или VPS)</label>
+    <input id="serverUrlInput" placeholder="http://127.0.0.1:3000 или http://IP_СЕРВЕРА" />
+    <label>Ключ доступа (APP_ACCESS_KEY, если задан)</label>
+    <input id="accessKeyInput" type="password" placeholder="Пусто для localhost" />
+    <button id="saveSettingsBtn" class="btn btn-ghost">Сохранить сервер и перепроверить</button>
+  </div>
 
   <div id="modeBar" class="mode-bar" style="display:none;">
     <button id="modeSingleBtn" class="mode-btn">Точный OEM</button>
@@ -154,8 +165,8 @@
     <div id="discStatusMsg"></div>
   </div>
 
-  <a href="http://localhost:4200" target="_blank" style="display:block;text-align:center;color:#93c5fd;font-size:12px;margin-top:8px;text-decoration:none;">
-    Открыть дашборд (localhost:4200) →
+  <a id="openDashboardLink" href="http://localhost:4200" target="_blank" style="display:block;text-align:center;color:#93c5fd;font-size:12px;margin-top:8px;text-decoration:none;">
+    Открыть дашборд →
   </a>
 
   <script src="popup.js"></script>

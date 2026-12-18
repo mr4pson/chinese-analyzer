@@ -1,6 +1,31 @@
-const API_BASE = 'http://127.0.0.1:3000';
+let API_BASE = 'http://127.0.0.1:3000';
+let ACCESS_KEY = '';
 let extracted = null;
 let currentMode = 'single'; // 'single' | 'discover'
+
+function apiHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  if (ACCESS_KEY) headers['x-access-key'] = ACCESS_KEY;
+  return headers;
+}
+
+async function loadSettings() {
+  if (!chrome.storage?.local) return;
+  const saved = await chrome.storage.local.get(['serverUrl', 'accessKey']);
+  if (saved.serverUrl) {
+    API_BASE = String(saved.serverUrl).replace(/\/$/, '');
+  }
+  if (saved.accessKey) {
+    ACCESS_KEY = String(saved.accessKey).trim();
+  }
+  document.getElementById('serverUrlInput').value = API_BASE;
+  document.getElementById('accessKeyInput').value = ACCESS_KEY;
+  const dashLink = document.getElementById('openDashboardLink');
+  if (dashLink) {
+    dashLink.href = API_BASE.includes(':3000') ? 'http://localhost:4200' : API_BASE;
+  }
+}
 
 function fmtPrice(val, currency) {
   const num = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(val);
@@ -34,7 +59,13 @@ async function lookupOemInDb(oem) {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/collectors/lookup?oem=${encodeURIComponent(oem)}`);
+    const res = await fetch(`${API_BASE}/api/collectors/lookup?oem=${encodeURIComponent(oem)}`, {
+      headers: apiHeaders(false),
+    });
+    if (res.status === 401) {
+      box.innerHTML = '<span class="red">Сервер требует APP_ACCESS_KEY — нажмите кнопку «Сервер» сверху и введите ключ.</span>';
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
@@ -51,11 +82,12 @@ async function lookupOemInDb(oem) {
       box.innerHTML = `<span class="amber">OEM <strong>${oem}</strong> ещё нет в базе — заполните Марку и Модель ниже, чтобы добавить позицию сразу.</span>`;
     }
   } catch {
-    box.innerHTML = '<span class="red">NestJS API не отвечает на localhost:3000. Запустите <code>npm run dev:api</code>.</span>';
+    box.innerHTML = `<span class="red">API не отвечает на ${API_BASE}. Проверьте кнопку «Сервер» или запуск сервера.</span>`;
   }
 }
 
 async function init() {
+  await loadSettings();
   const summaryBox = document.getElementById('summaryBox');
   const sourceBadge = document.getElementById('sourceBadge');
   const modeBar = document.getElementById('modeBar');
@@ -143,6 +175,28 @@ async function init() {
   }
 }
 
+document.getElementById('toggleSettingsBtn').addEventListener('click', () => {
+  const box = document.getElementById('settingsBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+});
+
+document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+  const urlVal = document.getElementById('serverUrlInput').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:3000';
+  const keyVal = document.getElementById('accessKeyInput').value.trim();
+  API_BASE = urlVal;
+  ACCESS_KEY = keyVal;
+  if (chrome.storage?.local) {
+    await chrome.storage.local.set({ serverUrl: urlVal, accessKey: keyVal });
+  }
+  const dashLink = document.getElementById('openDashboardLink');
+  if (dashLink) {
+    dashLink.href = API_BASE.includes(':3000') ? 'http://localhost:4200' : API_BASE;
+  }
+  document.getElementById('settingsBox').style.display = 'none';
+  const oem = document.getElementById('oemInput').value.trim();
+  await lookupOemInDb(oem);
+});
+
 document.getElementById('modeSingleBtn').addEventListener('click', () => setMode('single'));
 document.getElementById('modeDiscoverBtn').addEventListener('click', () => setMode('discover'));
 
@@ -168,7 +222,7 @@ document.getElementById('sendBtn').addEventListener('click', async () => {
   try {
     const res = await fetch(`${API_BASE}/api/collectors/browser-capture`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: apiHeaders(true),
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -208,7 +262,7 @@ document.getElementById('discoverBtn').addEventListener('click', async () => {
   try {
     const res = await fetch(`${API_BASE}/api/collectors/discover-avito`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: apiHeaders(true),
       body: JSON.stringify({
         brand,
         model,

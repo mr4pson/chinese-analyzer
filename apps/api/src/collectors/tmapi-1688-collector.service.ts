@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
   CnQuoteDto,
+  Item1688DetailDto,
+  Item1688SkuDto,
   PartCondition,
   PartDto,
+  Select1688SkuPayloadDto,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -480,5 +483,245 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       startedAt,
       finishedAt: new Date().toISOString(),
     };
+  }
+
+  extract1688ItemId(urlOrId: string): string | null {
+    const raw = (urlOrId ?? '').trim();
+    if (/^\d{8,16}$/.test(raw)) return raw;
+    const m = raw.match(/offer\/(\d{8,16})|item_id=(\d{8,16})/i);
+    return m?.[1] ?? m?.[2] ?? null;
+  }
+
+  /**
+   * Fetch all SKU variants inside a specific 1688 product page via TMAPI
+   * `/1688/item_detail` (with fallback to `/1688/v2/item_detail`) so the user
+   * can distinguish empty shells ("空壳" ¥800) from complete OEM assemblies (¥3200).
+   */
+  async fetchItemDetail(
+    urlOrId: string,
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<Item1688DetailDto> {
+    const itemId = this.extract1688ItemId(urlOrId);
+    const productUrl = itemId
+      ? `https://detail.1688.com/offer/${itemId}.html`
+      : urlOrId;
+
+    if (!itemId) {
+      return {
+        itemId: '',
+        title: '',
+        shopName: '',
+        productUrl,
+        mainImage: '',
+        minPriceCny: 0,
+        maxPriceCny: 0,
+        skus: [],
+        error: 'Не удалось извлечь ID товара 1688 из ссылки.',
+      };
+    }
+
+    const token = process.env.TMAPI_API_TOKEN?.trim();
+    if (!token) {
+      return {
+        itemId,
+        title: '',
+        shopName: '',
+        productUrl,
+        mainImage: '',
+        minPriceCny: 0,
+        maxPriceCny: 0,
+        skus: [],
+        error: 'TMAPI_API_TOKEN не задан в .env.',
+      };
+    }
+
+    const paths = ['/1688/item_detail', '/1688/v2/item_detail', '/1688/global/item_detail'];
+    let data: Record<string, unknown> | null = null;
+    let lastErr = '';
+
+    for (const path of paths) {
+      const url = new URL(`${this.getBaseUrl()}${path}`);
+      url.searchParams.set('apiToken', token);
+      url.searchParams.set('item_id', itemId);
+
+      const res = await fetchImpl(url.toString(), {
+        method: 'GET',
+        headers: { Accept: 'application/json', apikey: token },
+      });
+
+      let json: Record<string, unknown> | null = null;
+      let rawText = '';
+      try {
+        rawText = await res.text();
+        json = JSON.parse(rawText) as Record<string, unknown>;
+      } catch {
+        // non-json
+      }
+
+      if (!res.ok) {
+        lastErr = `TMAPI HTTP ${res.status}: ${String(json?.msg ?? json?.message ?? rawText.slice(0, 120))}`;
+        if (res.status === 404) continue;
+        break;
+      }
+
+      if (json?.code && Number(json.code) !== 200) {
+        lastErr = `TMAPI code ${String(json.code)}: ${String(json.msg ?? json.message ?? 'error')}`;
+        continue;
+      }
+
+      if (json?.data && typeof json.data === 'object') {
+        data = json.data as Record<string, unknown>;
+        break;
+      }
+    }
+
+    if (!data) {
+      return {
+        itemId,
+        title: '',
+        shopName: '',
+        productUrl,
+        mainImage: '',
+        minPriceCny: 0,
+        maxPriceCny: 0,
+        skus: [],
+        error: lastErr || 'TMAPI не вернул детали товара.',
+      };
+    }
+
+    const title = String(data.title ?? '');
+    const shopObj = (data.shop_info ?? {}) as Record<string, unknown>;
+    const shopName = String(shopObj.company_name ?? shopObj.shop_name ?? '');
+    const imgs = (data.main_imgs ?? data.main_images ?? []) as string[];
+    const mainImage = Array.isArray(imgs) && imgs.length > 0 ? String(imgs[0]) : '';
+
+    const rawSkus: Array<{
+      skuId: string;
+      specText: string;
+      priceCny: number;
+      stock: number | null;
+      imageUrl: string;
+    }> = [];
+
+    // Format A: data.skus = { sku_items: [...] } or array
+    const skusNode = data.skus as Record<string, unknown> | unknown[] | undefined;
+    const skuArray: unknown[] = Array.isArray(skusNode)
+      ? skusNode
+      : Array.isArray((skusNode as Record<string, unknown> | undefined)?.sku_items)
+        ? ((skusNode as Record<string, unknown>).sku_items as unknown[])
+        : [];
+
+    for (const entry of skuArray) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      const price = Number(obj.sale_price ?? obj.price ?? obj.origin_price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      const specText = String(
+        obj.spec_text ?? obj.props_names ?? obj.spec_attrs ?? obj.sku_name ?? 'Вариант',
+      );
+      const stockVal = Number(obj.stock ?? obj.can_book_count);
+      rawSkus.push({
+        skuId: String(obj.sku_id ?? obj.spec_id ?? rawSkus.length + 1),
+        specText,
+        priceCny: Math.round(price * 100) / 100,
+        stock: Number.isFinite(stockVal) ? stockVal : null,
+        imageUrl: String(obj.sku_image ?? obj.img_url ?? ''),
+      });
+    }
+
+    // Format B: data.sku_info.sku_map = { "spec name": { price, stock, sku_id } }
+    const skuInfo = data.sku_info as Record<string, unknown> | undefined;
+    const skuMap = (skuInfo?.sku_map ?? data.sku_map) as
+      | Record<string, Record<string, unknown>>
+      | undefined;
+    if (rawSkus.length === 0 && skuMap && typeof skuMap === 'object') {
+      for (const [specKey, val] of Object.entries(skuMap)) {
+        if (!val || typeof val !== 'object') continue;
+        const price = Number(val.sale_price ?? val.price ?? val.discount_price);
+        if (!Number.isFinite(price) || price <= 0) continue;
+        const stockVal = Number(val.stock ?? val.can_book_count);
+        rawSkus.push({
+          skuId: String(val.sku_id ?? val.spec_id ?? rawSkus.length + 1),
+          specText: specKey,
+          priceCny: Math.round(price * 100) / 100,
+          stock: Number.isFinite(stockVal) ? stockVal : null,
+          imageUrl: String(val.img_url ?? val.sku_image ?? ''),
+        });
+      }
+    }
+
+    // Fallback Format C: wholesale price tiers (no separate SKU variations)
+    if (rawSkus.length === 0) {
+      const priceInfo = (data.price_info ?? data.tiered_price_info ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const tiers = (priceInfo.sku_prices ?? priceInfo.prices ?? []) as Array<
+        Record<string, unknown>
+      >;
+      if (Array.isArray(tiers)) {
+        for (const t of tiers) {
+          const price = Number(t.price ?? t.sale_price);
+          if (!Number.isFinite(price) || price <= 0) continue;
+          rawSkus.push({
+            skuId: `tier-${rawSkus.length + 1}`,
+            specText: `Опт от ${String(t.begin_amount ?? t.startQuantity ?? 1)} шт.`,
+            priceCny: Math.round(price * 100) / 100,
+            stock: null,
+            imageUrl: mainImage,
+          });
+        }
+      }
+    }
+
+    const enrichedSkus: Item1688SkuDto[] = rawSkus
+      .map((s) => {
+        const combined = `${title} ${s.specText}`;
+        const cond = this.parser.detectCondition(combined);
+        const trap = this.parser.checkCompleteAssembly(s.specText);
+        return {
+          ...s,
+          detectedCondition: cond,
+          isLikelyTrap: !trap.isCompleteAssembly,
+          trapReason: trap.trapReason,
+        };
+      })
+      .sort((a, b) => a.priceCny - b.priceCny);
+
+    const prices = enrichedSkus.map((s) => s.priceCny);
+    const minPriceCny = prices.length > 0 ? prices[0] : 0;
+    const maxPriceCny = prices.length > 0 ? prices[prices.length - 1] : 0;
+
+    return {
+      itemId,
+      title,
+      shopName,
+      productUrl,
+      mainImage,
+      minPriceCny,
+      maxPriceCny,
+      skus: enrichedSkus,
+    };
+  }
+
+  async saveSelectedSkuQuote(
+    partId: number,
+    payload: Select1688SkuPayloadDto,
+  ): Promise<{ saved: boolean; quoteId: number }> {
+    const created = await this.prisma.cnMarketQuote.create({
+      data: {
+        partId,
+        source: '1688',
+        condition: payload.condition,
+        unitPriceCny: payload.unitPriceCny,
+        domesticShippingCny: 25,
+        moq: 1,
+        sellerRating: 4.9,
+        isCompleteAssembly: true,
+        url: payload.url,
+        dataQuality: 'manual_verified',
+      },
+    });
+    return { saved: true, quoteId: created.id };
   }
 }

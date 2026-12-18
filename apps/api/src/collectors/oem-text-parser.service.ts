@@ -18,6 +18,11 @@ const OEM_PATTERNS: RegExp[] = [
 const TRAP_KEYWORDS_CN = [
   '灯罩',
   '灯壳',
+  '空壳',
+  '不含模块',
+  '不带模块',
+  '不含电脑',
+  '单壳',
   '后壳',
   '底壳',
   '外壳',

@@ -415,3 +415,33 @@ export interface ClearDemoResultDto {
   cnDeleted: number;
   orphanPartsDeleted: number;
 }
+
+export interface Item1688SkuDto {
+  skuId: string;
+  specText: string;
+  priceCny: number;
+  stock: number | null;
+  imageUrl: string;
+  detectedCondition: PartCondition;
+  isLikelyTrap: boolean;
+  trapReason: string | null;
+}
+
+export interface Item1688DetailDto {
+  itemId: string;
+  title: string;
+  shopName: string;
+  productUrl: string;
+  mainImage: string;
+  minPriceCny: number;
+  maxPriceCny: number;
+  skus: Item1688SkuDto[];
+  error?: string;
+}
+
+export interface Select1688SkuPayloadDto {
+  unitPriceCny: number;
+  condition: PartCondition;
+  url: string;
+  specText?: string;
+}

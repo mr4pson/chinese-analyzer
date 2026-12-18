@@ -203,6 +203,12 @@ export class DiscoveryService {
         update: {
           nameRu: bestTitle,
           nameCn: cnInfo.cnPartQuery,
+          category,
+          weightKg: meta.weightKg,
+          lengthCm: meta.lengthCm,
+          widthCm: meta.widthCm,
+          heightCm: meta.heightCm,
+          isFragile: meta.isFragile,
         },
         create: {
           vehicleId: vehicle.id,

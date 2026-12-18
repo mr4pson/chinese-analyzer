@@ -466,4 +466,11 @@ export class BrowserCaptureService {
     });
     return { deleted: res.count > 0 };
   }
+
+  async deletePart(partId: number): Promise<{ deleted: boolean }> {
+    const res = await this.prisma.part.deleteMany({
+      where: { id: partId },
+    });
+    return { deleted: res.count > 0 };
+  }
 }

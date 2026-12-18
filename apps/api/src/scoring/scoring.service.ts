@@ -147,6 +147,13 @@ export class ScoringService {
         `ВЫСОКИЙ ЧЕК: 1 шт. занимает ${(unitShare * 100).toFixed(0)}% всего бюджета`,
       );
     }
+    const totalRuListings =
+      ruSnapshot.listingsInStock + ruSnapshot.listingsOnOrder;
+    if (totalRuListings < 3) {
+      warnings.push(
+        `МАЛАЯ ВЫБОРКА РФ (${totalRuListings} объявл. — перепроверьте по OEM на Авито/ZZAP!)`,
+      );
+    }
     if (ruSnapshot.listingsInStock >= 12 && liquidity.deficitRatio < 0.35) {
       warnings.push('ВЫСОКАЯ КОНКУРЕНЦИЯ В НАЛИЧИИ В РФ');
     }

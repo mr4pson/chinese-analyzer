@@ -15,11 +15,22 @@ import {
   CollectorStatusDto,
   CsvImportResultDto,
   DiscoverAvitoResultDto,
+  Item1688DetailDto,
+  PartCondition,
   PartLookupDto,
   RecentCaptureItemDto,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
-import { IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { BrowserCaptureService } from './browser-capture.service';
 import { CsvImporterService } from './csv-importer.service';
@@ -41,6 +52,23 @@ class Sync1688Dto {
   @Min(1)
   @Max(50)
   limit?: number;
+}
+
+class Select1688SkuDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  unitPriceCny: number;
+
+  @IsIn(['oem_new', 'aftermarket', 'used'])
+  condition: PartCondition;
+
+  @IsString()
+  url: string;
+
+  @IsOptional()
+  @IsString()
+  specText?: string;
 }
 
 @Controller('api/collectors')
@@ -145,5 +173,27 @@ export class CollectorsController {
   @Delete('demo-seed')
   async clearDemoSeed(): Promise<ClearDemoResultDto> {
     return this.discoveryService.clearDemoSeed();
+  }
+
+  @Get('1688/item-detail')
+  async get1688ItemDetail(
+    @Query('url') url = '',
+  ): Promise<Item1688DetailDto> {
+    return this.tmapi1688.fetchItemDetail(url);
+  }
+
+  @Post('parts/:partId/select-1688-sku')
+  async select1688Sku(
+    @Param('partId', ParseIntPipe) partId: number,
+    @Body() dto: Select1688SkuDto,
+  ): Promise<{ saved: boolean; quoteId: number }> {
+    return this.tmapi1688.saveSelectedSkuQuote(partId, dto);
+  }
+
+  @Delete('parts/:partId')
+  async deletePart(
+    @Param('partId', ParseIntPipe) partId: number,
+  ): Promise<{ deleted: boolean }> {
+    return this.browserCapture.deletePart(partId);
   }
 }

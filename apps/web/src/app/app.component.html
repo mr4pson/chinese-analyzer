@@ -543,16 +543,72 @@
         <span>{{ fmtRub(o.economics.netProfitRub) }}</span>
       </div>
       <p class="modal-note"><strong>Заметка:</strong> {{ o.part.notes || '—' }}</p>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         @if (o.cnQuote.url) {
-          <a [href]="o.cnQuote.url" target="_blank" rel="noopener" class="btn" style="text-decoration:none;display:inline-block;">
-            Открыть найденную карточку 1688 →
+          <button class="btn" [disabled]="loading1688Detail()" (click)="load1688Skus(o.cnQuote.url)">
+            {{ loading1688Detail() ? 'Загружаю SKU 1688...' : 'Показать все SKU карточки 1688' }}
+          </button>
+          <a [href]="o.cnQuote.url" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;display:inline-block;">
+            Открыть 1688 →
           </a>
         }
         <button class="btn-ghost" [disabled]="syncingPartId() === o.part.id" (click)="refreshSingle1688(o.part.id)">
-          {{ syncingPartId() === o.part.id ? 'Обновляю 1688...' : 'Обновить цену 1688 по этому OEM' }}
+          {{ syncingPartId() === o.part.id ? 'Обновляю 1688...' : 'Переискать на 1688' }}
+        </button>
+        <button class="btn-ghost" style="color:#f87171;border-color:rgba(239,68,68,0.4);" (click)="deleteWholePart(o)">
+          Удалить позицию
         </button>
       </div>
+
+      @if (item1688Detail(); as detail) {
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          @if (detail.error) {
+            <p class="text-amber" style="font-size:12px;margin:0;">{{ detail.error }}</p>
+          } @else {
+            <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
+              @if (detail.mainImage) {
+                <img [src]="detail.mainImage" alt="1688" style="width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--border);" />
+              }
+              <div style="font-size:12px;">
+                <div><strong>{{ detail.title || ('Товар #' + detail.itemId) }}</strong></div>
+                <div class="muted-sm">Поставщик: {{ detail.shopName || '—' }} | Разброс SKU: ¥{{ detail.minPriceCny }} – ¥{{ detail.maxPriceCny }}</div>
+              </div>
+            </div>
+            @if (detail.skus.length === 0) {
+              <p class="muted-sm">Список SKU не вернулся из API.</p>
+            } @else {
+              <div class="table-wrap" style="max-height:240px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Опция SKU (1688)</th>
+                      <th>Тип</th>
+                      <th class="num">Цена</th>
+                      <th>Выбор</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (sku of detail.skus; track sku.skuId + '-' + sku.priceCny) {
+                      <tr>
+                        <td style="font-size:12px;">
+                          {{ sku.specText }}
+                          @if (sku.isLikelyTrap) {
+                            <br /><span class="badge badge-red">Ловушка (не в сборе)</span>
+                          }
+                        </td>
+                        <td><span class="badge badge-blue">{{ sku.detectedCondition }}</span></td>
+                        <td class="num"><strong>¥{{ sku.priceCny }}</strong></td>
+                        <td><button class="btn-ghost" (click)="apply1688Sku(o, sku)">Выбрать</button></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        </div>
+      }
+
       @if (o.warnings.length) {
         <p class="modal-warn">{{ o.warnings.join(' • ') }}</p>
       }

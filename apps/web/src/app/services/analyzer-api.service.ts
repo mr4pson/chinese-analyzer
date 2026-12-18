@@ -9,10 +9,12 @@ import {
   CollectorStatusDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
+  Item1688DetailDto,
   LogisticsMode,
   ParsedListingSignalsDto,
   RecentCaptureItemDto,
   SalesChannel,
+  Select1688SkuPayloadDto,
   SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 
@@ -98,6 +100,28 @@ export class AnalyzerApiService {
 
   clearDemoSeed(): Observable<ClearDemoResultDto> {
     return this.http.delete<ClearDemoResultDto>('/api/collectors/demo-seed');
+  }
+
+  get1688ItemDetail(url: string): Observable<Item1688DetailDto> {
+    return this.http.get<Item1688DetailDto>('/api/collectors/1688/item-detail', {
+      params: new HttpParams().set('url', url),
+    });
+  }
+
+  select1688Sku(
+    partId: number,
+    payload: Select1688SkuPayloadDto,
+  ): Observable<{ saved: boolean; quoteId: number }> {
+    return this.http.post<{ saved: boolean; quoteId: number }>(
+      `/api/collectors/parts/${partId}/select-1688-sku`,
+      payload,
+    );
+  }
+
+  deletePart(partId: number): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(
+      `/api/collectors/parts/${partId}`,
+    );
   }
 
   submitBrowserCapture(

@@ -8,6 +8,8 @@ import {
   CollectorStatusDto,
   CreateQuotePayloadDto,
   CsvImportResultDto,
+  Item1688DetailDto,
+  Item1688SkuDto,
   ParsedListingSignalsDto,
   PartCategory,
   PartCondition,
@@ -37,6 +39,8 @@ export class AppComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly data = signal<AnalyzeResponseDto | null>(null);
   readonly selectedOpportunity = signal<PartOpportunityDto | null>(null);
+  readonly item1688Detail = signal<Item1688DetailDto | null>(null);
+  readonly loading1688Detail = signal<boolean>(false);
   readonly copiedToast = signal<string | null>(null);
 
   // Title trap tester state
@@ -403,11 +407,78 @@ export class AppComponent implements OnInit {
   }
 
   openDetail(opp: PartOpportunityDto): void {
+    this.item1688Detail.set(null);
+    this.loading1688Detail.set(false);
     this.selectedOpportunity.set(opp);
   }
 
   closeDetail(): void {
+    this.item1688Detail.set(null);
     this.selectedOpportunity.set(null);
+  }
+
+  load1688Skus(url: string): void {
+    if (!url) return;
+    this.loading1688Detail.set(true);
+    this.item1688Detail.set(null);
+    this.api.get1688ItemDetail(url).subscribe({
+      next: (res) => {
+        this.item1688Detail.set(res);
+        this.loading1688Detail.set(false);
+      },
+      error: () => {
+        this.loading1688Detail.set(false);
+        this.item1688Detail.set({
+          itemId: '',
+          title: '',
+          shopName: '',
+          productUrl: url,
+          mainImage: '',
+          minPriceCny: 0,
+          maxPriceCny: 0,
+          skus: [],
+          error: 'Не удалось загрузить SKU карточки 1688.',
+        });
+      },
+    });
+  }
+
+  apply1688Sku(opp: PartOpportunityDto, sku: Item1688SkuDto): void {
+    this.api
+      .select1688Sku(opp.part.id, {
+        unitPriceCny: sku.priceCny,
+        condition: opp.ruSnapshot.condition,
+        url: opp.cnQuote.url,
+        specText: sku.specText,
+      })
+      .subscribe({
+        next: () => {
+          this.copiedToast.set(
+            `Выбрана цена SKU ¥${sku.priceCny} для ${opp.part.oemNumber} (ROI пересчитан)!`,
+          );
+          setTimeout(() => this.copiedToast.set(null), 3500);
+          this.closeDetail();
+          this.loadAnalysis();
+          this.loadRecentCaptures();
+        },
+      });
+  }
+
+  deleteWholePart(opp: PartOpportunityDto): void {
+    if (
+      !window.confirm(
+        `Удалить позицию ${opp.vehicle.brand} ${opp.vehicle.model} (${opp.part.oemNumber}) и все её замеры из PostgreSQL?`,
+      )
+    ) {
+      return;
+    }
+    this.api.deletePart(opp.part.id).subscribe({
+      next: () => {
+        this.closeDetail();
+        this.loadAnalysis();
+        this.loadRecentCaptures();
+      },
+    });
   }
 
   isVerified(opp: PartOpportunityDto): boolean {

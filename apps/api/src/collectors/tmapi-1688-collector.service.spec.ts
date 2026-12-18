@@ -122,4 +122,47 @@ describe('Tmapi1688CollectorService', () => {
     expect(quotes).toHaveLength(1);
     expect(quotes[0].unitPriceCny).toBe(3000);
   });
+
+  it('fetches 1688 item detail SKUs and flags empty shells ("空壳") vs complete assemblies', async () => {
+    process.env.TMAPI_API_TOKEN = 'test-token';
+    const collector = new Tmapi1688CollectorService(
+      {} as never,
+      new OemTextParserService(),
+    );
+
+    const mockFetch = async () =>
+      ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify({
+            code: 200,
+            data: {
+              item_id: 1057102026347,
+              title: '适用理想L9 前大灯总成',
+              shop_info: { company_name: '广州汽配工厂' },
+              main_images: ['https://example.com/img.jpg'],
+              skus: {
+                sku_items: [
+                  { sku_id: '1', spec_text: '左前空壳不含模块', price: '800', stock: 20 },
+                  { sku_id: '2', spec_text: '左前原厂全新总成带模块', price: '3200', stock: 5 },
+                ],
+              },
+            },
+          }),
+      }) as unknown as Response;
+
+    const detail = await collector.fetchItemDetail(
+      'https://detail.1688.com/offer/1057102026347.html',
+      mockFetch as typeof fetch,
+    );
+    expect(detail.itemId).toBe('1057102026347');
+    expect(detail.skus).toHaveLength(2);
+    expect(detail.minPriceCny).toBe(800);
+    expect(detail.maxPriceCny).toBe(3200);
+    expect(detail.skus[0].isLikelyTrap).toBe(true);
+    expect(detail.skus[1].isLikelyTrap).toBe(false);
+    expect(detail.skus[1].priceCny).toBe(3200);
+  });
 });

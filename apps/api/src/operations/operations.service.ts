@@ -396,9 +396,22 @@ export class OperationsService {
   async createBatch(dto: CreateBatchDto): Promise<PurchaseBatchDto> {
     const now = new Date();
     const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const count = await this.prisma.purchaseBatch.count();
-    const code =
-      dto.code?.trim() || `BATCH-${ym}-${String(count + 1).padStart(3, '0')}`;
+    const prefix = `BATCH-${ym}-`;
+    let code = dto.code?.trim();
+    if (!code) {
+      const existing = await this.prisma.purchaseBatch.findMany({
+        where: { code: { startsWith: prefix } },
+        select: { code: true },
+      });
+      let maxSeq = 0;
+      for (const row of existing) {
+        const m = row.code.match(/-(\d+)$/);
+        if (m) {
+          maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
+        }
+      }
+      code = `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+    }
 
     const created = await this.prisma.purchaseBatch.create({
       data: {

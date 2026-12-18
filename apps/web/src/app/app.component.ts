@@ -77,6 +77,11 @@ export class AppComponent implements OnInit {
     return Array.from(new Set(vehicles.map((v) => v.brand))).sort();
   });
 
+  readonly topOpportunityScore = computed(() => {
+    const list = this.data()?.opportunities ?? [];
+    return list.length > 0 ? list[0].opportunityScore : 0;
+  });
+
   ngOnInit(): void {
     this.loadAnalysis();
   }

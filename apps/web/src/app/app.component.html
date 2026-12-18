@@ -99,7 +99,7 @@
       </div>
       <div class="kpi">
         <div class="label">Позиций / Лучший Score</div>
-        <div class="value">{{ d.opportunities.length }} / {{ d.opportunities[0]?.opportunityScore ?? 0 }}</div>
+        <div class="value">{{ d.opportunities.length }} / {{ topOpportunityScore() }}</div>
         <div class="sub">Бюджет рекламы Авито: {{ fmtRub(d.portfolio.marketingReserveRub) }}</div>
       </div>
     </section>

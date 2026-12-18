@@ -13,29 +13,32 @@
 
 ---
 
-## 2. Высокоуровневая архитектура
+## 2. Высокоуровневая архитектура (NestJS + Angular + Prisma + PostgreSQL)
 
 ```mermaid
 flowchart TD
-    A["Справочник моделей авто и OEM-артикулов (Seed / EPC)"] --> B["RU Collector (Авито / ZZAP / Вордстат / CSV)"]
-    A --> C["CN Collector (1688 / Taobao / Xianyu / API / CSV)"]
+    A["Справочник моделей авто и OEM-артикулов (Seed / EPC)"] --> B["RU Collector (Авито / ZZAP / Вордстат / Ручной ввод)"]
+    A --> C["CN Collector (1688 / Taobao / Xianyu / API / Ручной ввод)"]
 
-    B --> D["Хранилище временных рядов (SQLite -> PostgreSQL)"]
+    B --> D["PostgreSQL 16 + Prisma ORM (apps/api/prisma/schema.prisma)"]
     C --> D
 
-    D --> E["Нормализатор и валидатор (OEM matching + фильтр комплектности/состояния)"]
-    E --> F["Движок юнит-экономики (Cargo / Белая доставка / B2C & B2B)"]
-    E --> G["Движок ликвидности (Δ просмотров, дефицит наличия, спрос)"]
+    D --> E["NestJS CollectorsModule: OemTextParserService (OEM + фильтр ловушек)"]
+    E --> F["NestJS EconomicsService (Cargo / Авиа / Белая ВЭД / B2C & B2B)"]
+    E --> G["NestJS ScoringService (Ликвидность, Дефицит, Opportunity Score)"]
 
-    F --> H["Скоринг и Оптимизатор портфеля (бюджет 300 000 ₽)"]
+    F --> H["NestJS PortfolioService (Оптимизатор закупки на 300 000 ₽)"]
     G --> H
 
-    H --> I["CLI-отчёты + Интерактивный Web-дашборд"]
+    H --> I["REST API (/api/analyze, /api/quotes, /api/parse-title) + @chinese-analyzer/shared"]
+    I --> J["Angular 19 Standalone SPA (apps/web, Signals, живые параметры)"]
 ```
 
 ---
 
-## 3. Схема базы данных (SQLite MVP, готова к миграции на PostgreSQL)
+## 3. Схема базы данных (PostgreSQL 16 + Prisma ORM)
+
+Полное описание моделей и индексов находится в `apps/api/prisma/schema.prisma`.
 
 ### `vehicles` — Справочник автомобилей
 - `id`: PK

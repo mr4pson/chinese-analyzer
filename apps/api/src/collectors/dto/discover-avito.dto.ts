@@ -10,7 +10,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PartCategory } from '@chinese-analyzer/shared';
+import { PartCategory, PartCondition } from '@chinese-analyzer/shared';
 
 export class DiscoverAvitoItemInputDto {
   @IsString()
@@ -24,6 +24,10 @@ export class DiscoverAvitoItemInputDto {
   @IsNumber()
   @Min(0)
   price: number;
+
+  @IsOptional()
+  @IsIn(['oem_new', 'aftermarket', 'used'])
+  condition?: PartCondition;
 
   @IsOptional()
   @IsBoolean()

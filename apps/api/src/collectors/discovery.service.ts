@@ -88,7 +88,12 @@ export class DiscoveryService {
       }
 
       const oem = oems[0];
-      const condition = this.parser.detectCondition(`${title} ${snippet}`);
+      // Respect explicit Avito card condition badge ("Б/у" / "Новое") first, fallback to text detection
+      const detectedFromText = this.parser.detectCondition(`${title} ${snippet}`);
+      const condition: PartCondition =
+        item.condition === 'used' || detectedFromText === 'used'
+          ? 'used'
+          : (item.condition ?? detectedFromText);
       const key = `${oem}::${condition}`;
 
       let bucket = bucketMap.get(key);

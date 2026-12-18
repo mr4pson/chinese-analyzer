@@ -232,18 +232,34 @@ function extractPageMarketData() {
           return;
         }
 
-        const fullText = (card.textContent || '').toLowerCase();
+        const fullText = (card.innerText || card.textContent || '').toLowerCase();
         const isOnOrder =
           fullText.includes('под заказ') ||
           fullText.includes('из китая') ||
           fullText.includes('под поставку') ||
           /доставка\s+\d{2}/.test(fullText);
 
+        // Read official Avito card condition badge ("ZEEKR • Б/у" / "ZEEKR • Новое")
+        const paramsEl = card.querySelector('[data-marker="item-specific-params"]');
+        const badgeText = (paramsEl?.innerText || fullText.slice(0, 260)).toLowerCase();
+        let condition = undefined;
+        if (
+          /(?:^|[\s•·|,/(])б[\s./\\-]?у(?:$|[\s•·|,/)])/i.test(badgeText) ||
+          badgeText.includes('разбор')
+        ) {
+          condition = 'used';
+        } else if (badgeText.includes('аналог') && !badgeText.includes('оригинал')) {
+          condition = 'aftermarket';
+        } else if (/(?:^|[\s•·|])новое(?:$|[\s•·|,])/i.test(badgeText)) {
+          condition = 'oem_new';
+        }
+
         items.push({
           title,
           snippet,
           price,
           currency: 'RUB',
+          condition,
           inStock: !isOnOrder,
           url: linkEl?.href || url,
         });

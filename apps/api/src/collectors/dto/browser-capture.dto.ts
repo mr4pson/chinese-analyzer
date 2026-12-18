@@ -28,6 +28,10 @@ export class CapturedListingItemInputDto {
   currency: 'RUB' | 'CNY';
 
   @IsOptional()
+  @IsIn(['oem_new', 'aftermarket', 'used'])
+  condition?: PartCondition;
+
+  @IsOptional()
   @IsBoolean()
   inStock?: boolean;
 

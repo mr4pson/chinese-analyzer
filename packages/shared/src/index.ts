@@ -299,6 +299,7 @@ export interface CapturedListingItemDto {
   title: string;
   price: number;
   currency: 'RUB' | 'CNY';
+  condition?: PartCondition;
   inStock?: boolean;
   deliveryDays?: number;
   viewsToday?: number;
@@ -373,6 +374,7 @@ export interface DiscoverAvitoItemDto {
   title: string;
   snippet?: string;
   price: number;
+  condition?: PartCondition;
   inStock?: boolean;
   url?: string;
 }

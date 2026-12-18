@@ -67,12 +67,15 @@ export class BrowserCaptureService {
         trapsFiltered += 1;
         continue;
       }
-      if (forcedCondition && signals.detectedCondition !== forcedCondition) {
-        // Keep only matching condition when explicitly requested, unless title had no condition markers
-        const hasExplicitNonDefault = signals.detectedCondition !== 'oem_new';
+      const itemCondition: PartCondition =
+        item.condition === 'used' || signals.detectedCondition === 'used'
+          ? 'used'
+          : (item.condition ?? signals.detectedCondition);
+      if (forcedCondition && itemCondition !== forcedCondition) {
+        const hasExplicitNonDefault = itemCondition !== 'oem_new';
         if (hasExplicitNonDefault) continue;
       }
-      valid.push({ item, condition: signals.detectedCondition });
+      valid.push({ item, condition: itemCondition });
     }
 
     if (valid.length === 0) {

@@ -86,6 +86,8 @@ const AUTO_RELEVANCE_TERMS_CN = [
   '欧萌达',
 ];
 
+const PAIR_OR_SET_KEYWORDS_CN = ['一对', '一套', '左右一对', '2只装', '两只装', '全套'];
+
 function calcMedian(sortedAsc: number[]): number {
   if (sortedAsc.length === 0) return 0;
   const mid = Math.floor(sortedAsc.length / 2);
@@ -244,6 +246,13 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       const signals = this.parser.parse(title);
       if (!signals.isCompleteAssembly) {
         continue; // Drop lens/bracket/shell/deposit traps automatically
+      }
+      // Skip 2-piece pair/set listings ("一对" / "一套") for single-unit categories like optics/mirrors
+      if (
+        (part.category === 'optics' || part.category === 'mirrors') &&
+        PAIR_OR_SET_KEYWORDS_CN.some((kw) => title.includes(kw))
+      ) {
+        continue;
       }
 
       // Automotive relevance gate: title must contain the OEM OR an automotive/brand Chinese keyword

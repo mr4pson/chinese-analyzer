@@ -196,12 +196,12 @@ export class OemTextParserService {
 
   detectCondition(text: string): PartCondition {
     const low = text.toLowerCase();
-    // 1. Used / dismantled markers (including standalone "бу" without slash!)
+    // 1. Used / dismantled markers (including standalone "бу", "б/у", "б\у", "б.у"!)
     if (
-      ['拆车', '二手', '原车拆', 'б/у', 'б.у', 'разбор', 'контракт'].some((kw) =>
-        low.includes(kw),
+      ['拆车', '二手', '原车拆', 'б/у', 'б\\у', 'б.у', 'разбор', 'контракт'].some(
+        (kw) => low.includes(kw),
       ) ||
-      /(?:^|[^a-zа-яё])б[\s./-]?у(?:$|[^a-zа-яё])/i.test(low)
+      /(?:^|[^a-zа-яё])б[\s./\\-]?у(?:$|[^a-zа-яё])/i.test(low)
     ) {
       return 'used';
     }
@@ -334,7 +334,29 @@ export class OemTextParserService {
         cnPartTerm: '传感器 原厂',
       };
     }
-    if (low.includes('фара') || low.includes('фонарь') || low.includes('птф')) {
+    if (low.includes('фонарь') || low.includes('стоп-сигнал') || low.includes('задний фонар')) {
+      return {
+        category: 'optics',
+        weightKg: 2.5,
+        lengthCm: 48,
+        widthCm: 24,
+        heightCm: 22,
+        isFragile: true,
+        cnPartTerm: '尾灯总成 原厂',
+      };
+    }
+    if (low.includes('дхо') || low.includes('ходовой') || low.includes('дневн')) {
+      return {
+        category: 'optics',
+        weightKg: 2.6,
+        lengthCm: 48,
+        widthCm: 22,
+        heightCm: 20,
+        isFragile: true,
+        cnPartTerm: '前日行灯 原厂',
+      };
+    }
+    if (low.includes('фара') || low.includes('птф')) {
       return {
         category: 'optics',
         weightKg: 4.0,

@@ -81,14 +81,29 @@ async function init() {
     const inStock = extracted.items.filter((i) => i.inStock !== false).length;
     const onOrder = extracted.items.length - inStock;
 
+    let extraHtml = '';
+    if (extracted.ignoredSimilarCount > 0) {
+      extraHtml += `<div class="row"><span class="muted">Отброшено «Похожих»:</span><span class="amber">${extracted.ignoredSimilarCount}</span></div>`;
+    }
+    if (extracted.warning) {
+      extraHtml += `<div class="amber" style="margin-top:8px;line-height:1.35;">${extracted.warning}</div>`;
+    }
+    if (extracted.source === 'avito' && extracted.items.length === 0 && extracted.detectedOem) {
+      const allRfUrl = `https://www.avito.ru/all/zapchasti_i_aksessuary?q=${encodeURIComponent(extracted.detectedOem)}`;
+      extraHtml += `<a href="${allRfUrl}" target="_blank" style="display:inline-block;margin-top:6px;color:#60a5fa;text-decoration:underline;">Открыть поиск по всей России →</a>`;
+    }
+
     summaryBox.innerHTML = `
       <div class="row"><span class="muted">Запрос:</span><span>${(extracted.query || '—').slice(0, 34)}</span></div>
-      <div class="row"><span class="muted">Найдено карточек:</span><strong>${extracted.items.length}</strong></div>
+      <div class="row"><span class="muted">Точных карточек:</span><strong>${extracted.items.length}</strong></div>
       <div class="row"><span class="muted">Сырая медиана / мин:</span><span>${fmtPrice(stats.median, extracted.currency)} / ${fmtPrice(stats.min, extracted.currency)}</span></div>
       <div class="row"><span class="muted">В наличии / под заказ:</span><span>${inStock} / ${onOrder}</span></div>
+      ${extraHtml}
     `;
 
     formBox.style.display = 'block';
+    const sendBtn = document.getElementById('sendBtn');
+    sendBtn.disabled = extracted.items.length === 0;
     const oemInput = document.getElementById('oemInput');
     oemInput.value = extracted.detectedOem || '';
     await lookupOemInDb(oemInput.value);

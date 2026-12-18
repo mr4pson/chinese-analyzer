@@ -102,4 +102,13 @@ export class AnalyzerApiService {
       '/api/collectors/recent-captures',
     );
   }
+
+  deleteCapture(
+    market: 'ru' | 'cn',
+    id: number,
+  ): Observable<{ deleted: boolean }> {
+    return this.http.delete<{ deleted: boolean }>(
+      `/api/collectors/captures/${market}/${id}`,
+    );
+  }
 }

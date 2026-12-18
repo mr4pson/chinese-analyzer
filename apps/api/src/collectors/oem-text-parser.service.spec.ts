@@ -23,4 +23,12 @@ describe('OemTextParserService', () => {
     expect(res.extractedOems).toContain('602001319AA');
     expect(res.detectedCondition).toBe('aftermarket');
   });
+
+  it('extracts Haval/GWM/Tank 3-letter OEM codes like 3641100XKN01A', () => {
+    const res = parser.parse('Датчик давления шин HAVAL 3641100XKN01A оригинал');
+    expect(res.extractedOems).toContain('3641100XKN01A');
+
+    const res2 = parser.parse('4121100XST01A');
+    expect(res2.extractedOems).toContain('4121100XST01A');
+  });
 });

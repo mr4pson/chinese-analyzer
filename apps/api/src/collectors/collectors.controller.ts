@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   BrowserCaptureResultDto,
   CollectorStatusDto,
@@ -81,8 +91,19 @@ export class CollectorsController {
 
   @Get('recent-captures')
   async recentCaptures(): Promise<{ items: RecentCaptureItemDto[] }> {
-    const items = await this.browserCapture.getRecentCaptures(15);
+    const items = await this.browserCapture.getRecentCaptures(25);
     return { items };
+  }
+
+  @Delete('captures/:market/:id')
+  async deleteCapture(
+    @Param('market') market: string,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ deleted: boolean }> {
+    if (market !== 'ru' && market !== 'cn') {
+      throw new BadRequestException('market must be ru or cn');
+    }
+    return this.browserCapture.deleteCapture(market, id);
   }
 
   @Post('browser-capture')

@@ -92,6 +92,22 @@ export class AppComponent implements OnInit {
   };
   readonly formMessage = signal<{ text: string; isError: boolean } | null>(null);
 
+  // Local search filter for ranking table
+  readonly searchQuery = signal<string>('');
+
+  readonly filteredOpportunities = computed(() => {
+    const list = this.data()?.opportunities ?? [];
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (o) =>
+        o.part.oemNumber.toLowerCase().includes(q) ||
+        o.part.nameRu.toLowerCase().includes(q) ||
+        o.vehicle.brand.toLowerCase().includes(q) ||
+        o.vehicle.model.toLowerCase().includes(q),
+    );
+  });
+
   readonly brands = computed(() => {
     const vehicles = this.data()?.vehicles ?? [];
     return Array.from(new Set(vehicles.map((v) => v.brand))).sort();
@@ -206,7 +222,7 @@ export class AppComponent implements OnInit {
   }
 
   avitoSearchUrl(oem: string): string {
-    return `https://www.avito.ru/moskva/zapchasti_i_aksessuary?q=${encodeURIComponent(oem)}`;
+    return `https://www.avito.ru/all/zapchasti_i_aksessuary?q=${encodeURIComponent(oem)}`;
   }
 
   zzapSearchUrl(oem: string): string {
@@ -219,6 +235,27 @@ export class AppComponent implements OnInit {
 
   taobaoSearchUrl(query: string): string {
     return `https://s.taobao.com/search?q=${encodeURIComponent(query)}`;
+  }
+
+  alibabaSearchUrl(oem: string): string {
+    return `https://www.alibaba.com/trade/search?SearchText=${encodeURIComponent(oem)}`;
+  }
+
+  deleteCaptureRow(item: RecentCaptureItemDto): void {
+    this.api.deleteCapture(item.market, item.id).subscribe({
+      next: () => {
+        this.loadRecentCaptures();
+        this.loadAnalysis();
+      },
+    });
+  }
+
+  isRuVerified(opp: PartOpportunityDto): boolean {
+    return opp.ruSnapshot.dataQuality !== 'demo_seed';
+  }
+
+  isCnVerified(opp: PartOpportunityDto): boolean {
+    return opp.cnQuote.dataQuality !== 'demo_seed';
   }
 
   setTab(tab: ActiveTab): void {

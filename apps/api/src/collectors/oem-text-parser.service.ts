@@ -5,8 +5,8 @@ const OEM_PATTERNS: RegExp[] = [
   /\b\d{10}\b/g, // 10-digit numeric (Geely, Zeekr, BYD)
   /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/g, // Chery e.g. T15-3703010
   /\b\d{9}[A-Z]{1,3}\b/g, // Chery/Exeed e.g. 602001319AA
-  /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{5,10}\b/g, // Lixiang/Changan/Voyah
-  /\b\d{7}[A-Z]{2}\d{2}[A-Z]?\b/g, // Haval/GWM/Tank e.g. 4121100XKN01A
+  /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/g, // Lixiang/Changan/Voyah
+  /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/g, // Haval/GWM/Tank e.g. 3641100XKN01A, 4121100XST01A, 1017100XEB02
 ];
 
 const TRAP_KEYWORDS_CN = [
@@ -34,7 +34,7 @@ const TRAP_KEYWORDS_RU = [
 @Injectable()
 export class OemTextParserService {
   extractOems(text: string): string[] {
-    const upper = text.toUpperCase();
+    const upper = text.toUpperCase().trim();
     const found: string[] = [];
     for (const pattern of OEM_PATTERNS) {
       const matches = upper.match(pattern) ?? [];
@@ -43,6 +43,14 @@ export class OemTextParserService {
           found.push(m);
         }
       }
+    }
+    // Fallback: standalone single-token OEM query (e.g. from ZZAP/Avito search bar)
+    if (
+      found.length === 0 &&
+      /^[A-Z0-9][A-Z0-9-]{5,19}$/.test(upper) &&
+      /\d{4,}/.test(upper)
+    ) {
+      found.push(upper);
     }
     return found;
   }

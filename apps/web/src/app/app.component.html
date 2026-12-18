@@ -116,10 +116,19 @@
     <section class="card">
       <div class="card-header">
         <h2>Ранжированный список запчастей (клик по китайскому запросу копирует его для 1688/Taobao)</h2>
-        <label class="checkbox-label">
-          <input type="checkbox" [(ngModel)]="filters.verifiedOnly" (change)="loadAnalysis()" />
-          Только подтверждённые (без DEMO)
-        </label>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <input
+            type="search"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            placeholder="Поиск по OEM / марке / детали..."
+            style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:7px;font-size:12px;width:230px;"
+          />
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="filters.verifiedOnly" (change)="loadAnalysis()" />
+            Только подтверждённые (РФ + КНР)
+          </label>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -139,13 +148,18 @@
             </tr>
           </thead>
           <tbody>
-            @for (o of d.opportunities; track o.part.id + '-' + o.ruSnapshot.condition) {
+            @for (o of filteredOpportunities(); track o.part.id + '-' + o.ruSnapshot.condition) {
               <tr>
                 <td>
                   <strong>{{ o.opportunityScore }}</strong><br />
-                  <span class="badge" [class.badge-verified]="isVerified(o)" [class.badge-demo]="!isVerified(o)">
-                    {{ isVerified(o) ? 'VERIFIED' : 'DEMO' }}
-                  </span>
+                  <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
+                    <span class="badge" [class.badge-verified]="isRuVerified(o)" [class.badge-demo]="!isRuVerified(o)">
+                      {{ isRuVerified(o) ? 'РФ ✓' : 'РФ DEMO' }}
+                    </span>
+                    <span class="badge" [class.badge-verified]="isCnVerified(o)" [class.badge-demo]="!isCnVerified(o)">
+                      {{ isCnVerified(o) ? 'КНР ✓' : 'КНР DEMO' }}
+                    </span>
+                  </div>
                 </td>
                 <td>
                   <strong>{{ o.vehicle.brand }} {{ o.vehicle.model }}</strong><br />
@@ -155,10 +169,11 @@
                   {{ o.part.nameRu }}<br />
                   <span class="cn-query" (click)="copyCnQuery(o.part.nameCn)">CN: {{ o.part.nameCn || '—' }}</span>
                   <div class="quick-links">
-                    <a [href]="avitoSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener">Авито</a>
+                    <a [href]="avitoSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener" title="Поиск на Авито по всей России">Авито РФ</a>
                     <a [href]="zzapSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener">ZZAP</a>
                     <a [href]="search1688Url(o.part.oemNumber)" target="_blank" rel="noopener">1688</a>
                     <a [href]="taobaoSearchUrl(o.part.nameCn || o.part.oemNumber)" target="_blank" rel="noopener">Taobao</a>
+                    <a [href]="alibabaSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener" title="Без китайского логина (ориентир цены в USD)">Alibaba</a>
                   </div>
                   <div class="warn-list">
                     @for (w of visibleWarnings(o); track w) {
@@ -306,6 +321,7 @@
                 <th class="num">Цена (медиана)</th>
                 <th>Детали</th>
                 <th>Статус</th>
+                <th>Действие</th>
               </tr>
             </thead>
             <tbody>
@@ -317,6 +333,7 @@
                   <td class="num"><strong>{{ rc.currency === 'RUB' ? fmtRub(rc.price) : ('¥' + rc.price) }}</strong></td>
                   <td class="muted-sm">{{ rc.meta }}</td>
                   <td><span class="badge badge-verified">{{ rc.dataQuality }}</span></td>
+                  <td><button class="btn-ghost" (click)="deleteCaptureRow(rc)">Удалить</button></td>
                 </tr>
               }
             </tbody>

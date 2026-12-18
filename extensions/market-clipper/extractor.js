@@ -28,17 +28,21 @@ function extractPageMarketData() {
 
   function extractOemFromText(text) {
     if (!text) return '';
-    const upper = text.toUpperCase();
+    const upper = String(text).toUpperCase().trim();
     const patterns = [
       /\b\d{10}\b/,
       /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/,
       /\b\d{9}[A-Z]{1,3}\b/,
-      /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{5,10}\b/,
-      /\b\d{7}[A-Z]{2}\d{2}[A-Z]?\b/,
+      /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/,
+      /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/, // Haval/GWM/Tank e.g. 3641100XKN01A, 4121100XST01A
     ];
     for (const p of patterns) {
       const m = upper.match(p);
       if (m) return m[0];
+    }
+    // Fallback for standalone OEM search query token
+    if (/^[A-Z0-9][A-Z0-9-]{5,19}$/.test(upper) && /\d{4,}/.test(upper)) {
+      return upper;
     }
     return '';
   }
@@ -57,6 +61,8 @@ function extractPageMarketData() {
   const currency = isRu ? 'RUB' : 'CNY';
   const items = [];
   let query = '';
+  let warning = '';
+  let ignoredSimilarCount = 0;
 
   const sp = new URLSearchParams(location.search);
   query =
@@ -77,9 +83,39 @@ function extractPageMarketData() {
       if (inp && inp.value) query = inp.value.trim();
     }
 
+    // Find boundary of "Похожие объявления рядом и в других городах" / recommendations
+    // so we NEVER mix unrelated Mazda/Europe recommendations into exact OEM stats!
+    let similarBoundary = document.querySelector('[data-marker="items-extra"]');
+    if (!similarBoundary) {
+      const headings = document.querySelectorAll('h2, h3, [data-marker*="header"], [data-marker*="title"], div');
+      for (const el of headings) {
+        if (el.children.length > 2) continue;
+        const t = (el.textContent || '').trim();
+        if (
+          t.length >= 10 &&
+          t.length <= 90 &&
+          /^(похожие объявления|объявления в других городах|возможно, вам подойд|ничего не найдено)/i.test(t)
+        ) {
+          similarBoundary = el;
+          break;
+        }
+      }
+    }
+
     const cards = document.querySelectorAll('[data-marker="item"]');
     if (cards.length > 0) {
       cards.forEach((card) => {
+        if (similarBoundary) {
+          const isInsideExtra = similarBoundary.contains(card);
+          const isAfterBoundary = Boolean(
+            similarBoundary.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+          if (isInsideExtra || isAfterBoundary) {
+            ignoredSimilarCount += 1;
+            return;
+          }
+        }
+
         const titleEl = card.querySelector('[itemprop="name"], [data-marker="item-title"], h3');
         const priceMeta = card.querySelector('meta[itemprop="price"]');
         const priceEl = card.querySelector('[data-marker="item-price"]');
@@ -107,6 +143,11 @@ function extractPageMarketData() {
           url: linkEl?.href || url,
         });
       });
+
+      if (items.length === 0 && ignoredSimilarCount > 0) {
+        warning =
+          `Точных совпадений на Авито в этом регионе нет (проигнорировано ${ignoredSimilarCount} «Похожих объявлений» от других авто, чтобы не портить статистику). Откройте поиск по всей России!`;
+      }
     } else {
       // Single Avito item page
       const title = (document.querySelector('h1[data-marker="item-view/title-info"], h1')?.textContent || '').trim();
@@ -135,23 +176,35 @@ function extractPageMarketData() {
   // --- 2. ZZAP ---
   if (source === 'zzap') {
     if (!query) {
-      const inp = document.querySelector('input[type="text"], input[type="search"]');
+      const inp = document.querySelector('input[id*="Search"], input[type="text"], input[type="search"]');
       if (inp && inp.value) query = inp.value.trim();
     }
 
-    const rows = document.querySelectorAll('table tr, [role="row"]');
+    const bodyText = document.body?.innerText || '';
+    const hasBrandPicker = bodyText.includes('Нужно обязательно что-то выбрать');
+
+    const rows = document.querySelectorAll('table tr, [role="row"], .dx-data-row');
+    const seen = new Set();
     rows.forEach((row) => {
-      const text = (row.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!text || text.length < 10) return;
-      const priceMatch = text.match(/(\d[\d\s]{2,8})\s*(?:₽|р\.|руб)/i);
+      const text = (row.textContent || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!text || text.length < 8) return;
+      const priceMatch = text.match(/(\d[\d\s]{1,8})\s*(?:₽|р\.|руб)/i);
       if (!priceMatch) return;
       const price = parseNumber(priceMatch[1]);
       if (price < 50 || price > 2_000_000) return;
 
+      const dedup = `${price}:${text.slice(0, 35)}`;
+      if (seen.has(dedup)) return;
+      seen.add(dedup);
+
       const low = text.toLowerCase();
       const daysMatch = low.match(/(\d+)\s*(?:-\s*\d+)?\s*(?:дн|раб\.?\s*дн)/);
-      const deliveryDays = daysMatch ? parseInt(daysMatch[1], 10) : (low.includes('наличи') ? 0 : undefined);
-      const inStock = low.includes('в наличии') || (deliveryDays !== undefined && deliveryDays <= 2);
+      const deliveryDays = daysMatch
+        ? parseInt(daysMatch[1], 10)
+        : (low.includes('в наличии') || low.includes('наличи') ? 0 : undefined);
+      const inStock =
+        low.includes('в наличии') ||
+        (deliveryDays !== undefined && deliveryDays <= 2);
 
       items.push({
         title: `${query || 'ZZAP'} ${text.slice(0, 120)}`,
@@ -162,6 +215,11 @@ function extractPageMarketData() {
         url,
       });
     });
+
+    if (items.length === 0 && hasBrandPicker) {
+      warning =
+        'На ZZAP открыто окно «Нужно обязательно что-то выбрать». Кликните нужный бренд (например, HAVAL или GREAT WALL), дождитесь таблицы цен и снова нажмите на иконку расширения.';
+    }
   }
 
   // --- 3. 1688 / TAOBAO / XIANYU ---
@@ -171,6 +229,14 @@ function extractPageMarketData() {
       if (inp && inp.value) query = inp.value.trim();
     }
     if (!query) query = document.title.slice(0, 80);
+
+    const bodyText = document.body?.innerText || '';
+    const isLoginWall =
+      host.includes('login.') ||
+      location.pathname.toLowerCase().includes('login') ||
+      bodyText.includes('密码登录') ||
+      bodyText.includes('扫码登录') ||
+      bodyText.includes('请输入手机号');
 
     const cardSelectors = [
       '.offer-list-row-offer',
@@ -218,6 +284,11 @@ function extractPageMarketData() {
 
       if (items.length >= 3) break;
     }
+
+    if (items.length === 0 && isLoginWall) {
+      warning =
+        '1688 / Taobao требует авторизацию. Войдите по QR-коду через приложение Taobao / 1688 / Alipay (один раз в браузере), либо добавьте TMAPI_API_TOKEN в .env для автосбора без логина.';
+    }
   }
 
   let detectedOem = extractOemFromText(query);
@@ -238,6 +309,8 @@ function extractPageMarketData() {
     pageUrl: url,
     query: query || document.title,
     detectedOem,
+    ignoredSimilarCount,
+    warning,
     items: items.slice(0, 60),
   };
 }

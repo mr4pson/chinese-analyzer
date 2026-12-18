@@ -450,4 +450,20 @@ export class BrowserCaptureService {
       .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))
       .slice(0, limit);
   }
+
+  async deleteCapture(
+    market: 'ru' | 'cn',
+    id: number,
+  ): Promise<{ deleted: boolean }> {
+    if (market === 'ru') {
+      const res = await this.prisma.ruMarketSnapshot.deleteMany({
+        where: { id, dataQuality: { not: 'demo_seed' } },
+      });
+      return { deleted: res.count > 0 };
+    }
+    const res = await this.prisma.cnMarketQuote.deleteMany({
+      where: { id, dataQuality: { not: 'demo_seed' } },
+    });
+    return { deleted: res.count > 0 };
+  }
 }

@@ -31,4 +31,12 @@ describe('OemTextParserService', () => {
     const res2 = parser.parse('4121100XST01A');
     expect(res2.extractedOems).toContain('4121100XST01A');
   });
+
+  it('prefers hyphenated Lixiang OEM over 10-digit numbers and detects standalone "бу"', () => {
+    const oems = parser.extractOems('Фара правая Lixiang L9 X01-53011080 5301108063');
+    expect(oems[0]).toBe('X01-53011080');
+
+    expect(parser.detectCondition('Фара левая LiXiang L9 бу оригинал')).toBe('used');
+    expect(parser.buildChineseQuery('Lixiang', 'L7/L9', 'Фара правая Lixiang L9').cnPartQuery).toContain('理想L9');
+  });
 });

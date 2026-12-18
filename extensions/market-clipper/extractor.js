@@ -32,11 +32,11 @@ function extractPageMarketData() {
     if (!text) return [];
     const upper = String(text).toUpperCase().trim();
     const patterns = [
-      /\b\d{10}\b/g,
-      /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/g,
-      /\b\d{9}[A-Z]{1,3}\b/g,
       /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/g,
+      /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/g,
       /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/g,
+      /\b\d{9}[A-Z]{1,3}\b/g,
+      /\b\d{10}\b/g,
     ];
     const found = [];
     for (const p of patterns) {
@@ -210,10 +210,11 @@ function extractPageMarketData() {
         const descEl = card.querySelector('meta[itemprop="description"], p[class*="description"], [class*="description"]');
 
         const title = (titleEl?.textContent || '').trim();
+        // Use innerText so adjacent DOM blocks stay space-separated (prevents "X01-53011080" + "63000" -> "5301108063"!)
         const snippet = (
           descEl?.getAttribute?.('content') ||
-          descEl?.textContent ||
-          card.textContent ||
+          descEl?.innerText ||
+          card.innerText ||
           ''
         )
           .replace(/\s+/g, ' ')

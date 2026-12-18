@@ -36,6 +36,61 @@ interface TmapiSearchResponse {
   };
 }
 
+const MIN_VALID_CNY_BY_CATEGORY: Record<string, number> = {
+  optics: 250, // Complete LED headlight/DRL assembly is never ¥13-60
+  suspension: 150, // Air strut / compressor
+  mirrors: 120, // Complete side mirror assembly
+  body: 150, // Bumper / hood / fender
+  electronics: 50, // Modules / door handles / locks
+  sensors: 45, // Cameras / radars / TPMS
+  cooling: 100,
+  consumables: 10,
+};
+
+const AUTO_RELEVANCE_TERMS_CN = [
+  '大灯',
+  '尾灯',
+  '日行灯',
+  '雾灯',
+  '车灯',
+  '总成',
+  '雷达',
+  '摄像头',
+  '传感器',
+  '门把手',
+  '后视镜',
+  '倒车镜',
+  '减震',
+  '空气悬架',
+  '打气泵',
+  '保险杠',
+  '中网',
+  '模块',
+  '配件',
+  '原厂',
+  '理想',
+  '吉利',
+  '星越',
+  '极氪',
+  '哈弗',
+  '奇瑞',
+  '瑞虎',
+  '长安',
+  '坦克',
+  '岚图',
+  '比亚迪',
+  '捷途',
+  '欧萌达',
+];
+
+function calcMedian(sortedAsc: number[]): number {
+  if (sortedAsc.length === 0) return 0;
+  const mid = Math.floor(sortedAsc.length / 2);
+  return sortedAsc.length % 2 === 1
+    ? sortedAsc[mid]
+    : (sortedAsc[mid - 1] + sortedAsc[mid]) / 2;
+}
+
 @Injectable()
 export class Tmapi1688CollectorService implements CnMarketCollector {
   readonly sourceName = '1688';
@@ -171,6 +226,9 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       return [];
     }
 
+    const minPriceFloor = MIN_VALID_CNY_BY_CATEGORY[part.category] ?? 30;
+    const oemUpper = part.oemNumber.trim().toUpperCase();
+
     const parsedCandidates: Array<{
       priceCny: number;
       moq: number;
@@ -182,16 +240,26 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       const title = item.title ?? '';
       const signals = this.parser.parse(title);
       if (!signals.isCompleteAssembly) {
-        continue; // Drop lens/bracket/deposit traps automatically
+        continue; // Drop lens/bracket/shell/deposit traps automatically
       }
+
+      // Automotive relevance gate: title must contain the OEM OR an automotive/brand Chinese keyword
+      const titleUpper = title.toUpperCase();
+      const isRelevant =
+        (oemUpper && titleUpper.includes(oemUpper)) ||
+        AUTO_RELEVANCE_TERMS_CN.some((kw) => title.includes(kw));
+      if (!isRelevant) {
+        continue;
+      }
+
       const rawPrice =
         item.price ??
         item.price_info?.sale_price ??
         item.price_info?.price ??
         item.quantity_prices?.[0]?.price;
       const priceCny = Number(rawPrice);
-      if (!Number.isFinite(priceCny) || priceCny <= 1) {
-        continue;
+      if (!Number.isFinite(priceCny) || priceCny < minPriceFloor) {
+        continue; // Drop ¥2.5 / ¥13.5 / ¥40 non-assembly junk
       }
       const rawMoq = item.moq ?? item.quantity_prices?.[0]?.startQuantity ?? 1;
       const moq = Math.max(1, Math.round(Number(rawMoq) || 1));
@@ -205,30 +273,52 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
 
     if (parsedCandidates.length === 0) return [];
 
-    // Filter extreme fake-low bait prices (< 30% of median) when >= 3 listings exist
-    const sortedPrices = parsedCandidates
-      .map((c) => c.priceCny)
-      .sort((a, b) => a - b);
-    const medianPrice = sortedPrices[Math.floor(sortedPrices.length / 2)];
-    const cleaned =
-      parsedCandidates.length >= 3
-        ? parsedCandidates.filter((c) => c.priceCny >= medianPrice * 0.3)
-        : parsedCandidates;
+    // Group by condition and emit ONE clean representative MEDIAN quote per condition
+    // (avoids AnalyticsService picking the cheapest outlier ¥551 when real price is ¥2500!)
+    const byCondition = new Map<PartCondition, typeof parsedCandidates>();
+    for (const c of parsedCandidates) {
+      const list = byCondition.get(c.condition) ?? [];
+      list.push(c);
+      byCondition.set(c.condition, list);
+    }
 
     const nowIso = new Date().toISOString();
-    return cleaned.slice(0, 3).map((c) => ({
-      partId: part.id,
-      source: '1688',
-      condition: c.condition,
-      capturedAt: nowIso,
-      unitPriceCny: c.priceCny,
-      domesticShippingCny: 18,
-      moq: c.moq,
-      sellerRating: 4.8,
-      isCompleteAssembly: true,
-      url: c.url,
-      dataQuality: 'api_live',
-    }));
+    const results: Omit<CnQuoteDto, 'id'>[] = [];
+
+    for (const [cond, list] of byCondition.entries()) {
+      const sorted = [...list].sort((a, b) => a.priceCny - b.priceCny);
+      const rawMed = calcMedian(sorted.map((x) => x.priceCny));
+      const trimmed =
+        sorted.length >= 3
+          ? sorted.filter(
+              (x) => x.priceCny >= rawMed * 0.4 && x.priceCny <= rawMed * 2.8,
+            )
+          : sorted;
+      const pool = trimmed.length > 0 ? trimmed : sorted;
+      const medPrice = Math.round(calcMedian(pool.map((x) => x.priceCny)) * 100) / 100;
+      // Pick the listing closest to the median price so the 1688 URL matches the representative price
+      const representative = pool.reduce((best, cur) =>
+        Math.abs(cur.priceCny - medPrice) < Math.abs(best.priceCny - medPrice)
+          ? cur
+          : best,
+      );
+
+      results.push({
+        partId: part.id,
+        source: '1688',
+        condition: cond,
+        capturedAt: nowIso,
+        unitPriceCny: medPrice,
+        domesticShippingCny: 25,
+        moq: representative.moq,
+        sellerRating: 4.8,
+        isCompleteAssembly: true,
+        url: representative.url,
+        dataQuality: 'api_live',
+      });
+    }
+
+    return results;
   }
 
   async syncCatalog(limit = 10): Promise<SyncRunResultDto> {

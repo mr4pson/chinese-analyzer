@@ -14,7 +14,7 @@ describe('Tmapi1688CollectorService', () => {
     }
   });
 
-  it('sends apikey header, filters accessory traps and bait-low prices from 1688 results', async () => {
+  it('sends apikey header, filters traps/irrelevant junk, and emits median quote per condition', async () => {
     process.env.TMAPI_API_TOKEN = 'test-token';
     const collector = new Tmapi1688CollectorService(
       {} as never,
@@ -47,9 +47,11 @@ describe('Tmapi1688CollectorService', () => {
         data: {
           items: [
             { title: '吉利星越L 摄像头支架 8891807780', price: 25, moq: 1 }, // trap bracket
-            { title: '吉利星越L 前摄像头 8891807780 原厂', price: 15, moq: 1 }, // bait low fake price
+            { title: '塑料收纳盒 12345', price: 15, moq: 1 }, // non-automotive junk
+            { title: '吉利星越L 前摄像头 8891807780 原厂', price: 15, moq: 1 }, // below sensor price floor (45)
             { title: '吉利星越L 前摄像头 8891807780 原厂全新', price_info: { sale_price: '380' }, moq: 1, product_url: 'https://detail.1688.com/1' },
             { title: '吉利星越L 360前摄像头 8891807780 原厂', price: 410, moq: 2, detail_url: 'https://detail.1688.com/2' },
+            { title: '吉利星越L 360前摄像头 8891807780 原厂', price: 440, moq: 1, product_url: 'https://detail.1688.com/4' },
             { title: '吉利星越L 前摄像头 8891807780 拆车件', quantity_prices: [{ startQuantity: 1, price: '260' }], product_url: 'https://detail.1688.com/3' },
           ],
         },
@@ -64,10 +66,60 @@ describe('Tmapi1688CollectorService', () => {
 
     const quotes = await collector.fetchQuotes(part, mockFetch as typeof fetch);
     expect(capturedApiKeyHeader).toBe('test-token');
-    expect(quotes).toHaveLength(3);
-    expect(quotes.every((q) => q.unitPriceCny >= 200)).toBe(true);
-    expect(quotes[0].dataQuality).toBe('api_live');
-    expect(quotes[0].url).toBe('https://detail.1688.com/1');
-    expect(quotes.some((q) => q.condition === 'used')).toBe(true);
+    expect(quotes).toHaveLength(2); // 1 median oem_new + 1 median used
+
+    const newQuote = quotes.find((q) => q.condition === 'oem_new');
+    const usedQuote = quotes.find((q) => q.condition === 'used');
+    expect(newQuote?.unitPriceCny).toBe(410);
+    expect(newQuote?.dataQuality).toBe('api_live');
+    expect(usedQuote?.unitPriceCny).toBe(260);
+  });
+
+  it('rejects ¥13.5 / ¥60 headlight junk via optics category price floor (¥250)', async () => {
+    process.env.TMAPI_API_TOKEN = 'test-token';
+    const collector = new Tmapi1688CollectorService(
+      {} as never,
+      new OemTextParserService(),
+    );
+
+    const headlight: PartDto = {
+      id: 47,
+      vehicleId: 2,
+      oemNumber: 'X01-53011080',
+      nameRu: 'Фара правая Lixiang L9',
+      nameCn: '理想L9 前大灯总成 原厂',
+      category: 'optics',
+      weightKg: 4,
+      lengthCm: 64,
+      widthCm: 32,
+      heightCm: 28,
+      isFragile: true,
+      b2bStoDemand: 'high',
+      crossNumbers: [],
+      notes: '',
+    };
+
+    const mockFetch = async () =>
+      ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify({
+            code: 200,
+            data: {
+              items: [
+                { title: '理想L9 大灯插头 X01-53011080', price: 13.5 },
+                { title: '理想L9 前大灯 原厂 X01-53011080', price: 59.9 }, // below ¥250 floor
+                { title: '理想L9 前大灯总成 原厂 X01-53011080', price: 2800, product_url: 'https://detail.1688.com/real1' },
+                { title: '理想L9 前大灯总成 原厂 X01-53011080', price: 3200, product_url: 'https://detail.1688.com/real2' },
+              ],
+            },
+          }),
+      }) as unknown as Response;
+
+    const quotes = await collector.fetchQuotes(headlight, mockFetch as typeof fetch);
+    expect(quotes).toHaveLength(1);
+    expect(quotes[0].unitPriceCny).toBe(3000);
   });
 });

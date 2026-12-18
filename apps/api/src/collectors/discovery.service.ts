@@ -78,7 +78,10 @@ export class DiscoveryService {
         continue;
       }
 
-      const oems = this.parser.extractOems(`${title} ${snippet}`);
+      // Extract OEM from title FIRST so adjacent snippet numbers never shadow the real OEM
+      const titleOems = this.parser.extractOems(title);
+      const oems =
+        titleOems.length > 0 ? titleOems : this.parser.extractOems(snippet);
       if (oems.length === 0) {
         noOemSkipped += 1;
         continue;
@@ -182,7 +185,11 @@ export class DiscoveryService {
       const minRub = round2(finalPrices[0]);
 
       const bestTitle = bucket.titles[0].slice(0, 95);
-      const meta = this.parser.inferPartMeta(`${bestTitle} ${payload.query}`);
+      const titleMeta = this.parser.inferPartMeta(bestTitle);
+      const meta =
+        titleMeta.cnPartTerm !== '原厂配件'
+          ? titleMeta
+          : this.parser.inferPartMeta(payload.query);
       const cnInfo = this.parser.buildChineseQuery(brand, model, bestTitle);
       const category: PartCategory = payload.category ?? meta.category;
 

@@ -5,26 +5,39 @@ import {
   PartCondition,
 } from '@chinese-analyzer/shared';
 
+// IMPORTANT: Specific hyphenated / alphanumeric OEM patterns MUST come BEFORE plain 10-digit
+// numeric patterns so "X01-53011080 63000" extracts "X01-53011080" instead of glued digits!
 const OEM_PATTERNS: RegExp[] = [
-  /\b\d{10}\b/g, // 10-digit numeric (Geely, Zeekr, BYD)
+  /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/g, // Lixiang/Changan/Voyah e.g. X01-53011080, X02-41210016
   /\b[A-Z]\d{2}-\d{7}[A-Z]{0,2}\b/g, // Chery e.g. T15-3703010
+  /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/g, // Haval/GWM/Tank e.g. 3641100XKN01A, 4121100XST01A
   /\b\d{9}[A-Z]{1,3}\b/g, // Chery/Exeed e.g. 602001319AA
-  /\b[A-Z]{1,3}\d{2,4}-[A-Z0-9]{4,10}\b/g, // Lixiang/Changan/Voyah
-  /\b\d{6,7}[A-Z]{2,4}\d{2}[A-Z0-9]?\b/g, // Haval/GWM/Tank e.g. 3641100XKN01A, 4121100XST01A, 1017100XEB02
+  /\b\d{10}\b/g, // 10-digit numeric (Geely, Zeekr, BYD)
 ];
 
 const TRAP_KEYWORDS_CN = [
   '灯罩',
+  '灯壳',
   '后壳',
+  '底壳',
+  '外壳',
+  '面罩',
   '支架',
   '卡扣',
   '盖板',
   '贴膜',
+  '保护膜',
+  '饰条',
+  '装饰',
+  '线束',
+  '插头',
+  '灯泡',
   '定金',
   '补差价',
   '邮费',
   '专拍',
   '链接',
+  '修复',
 ];
 
 const TRAP_KEYWORDS_RU = [
@@ -178,13 +191,26 @@ export class OemTextParserService {
 
   detectCondition(text: string): PartCondition {
     const low = text.toLowerCase();
+    // 1. Used / dismantled markers (including standalone "бу" without slash!)
     if (
       ['拆车', '二手', '原车拆', 'б/у', 'б.у', 'разбор', 'контракт'].some((kw) =>
         low.includes(kw),
-      )
+      ) ||
+      /(?:^|[^a-zа-яё])б[\s./-]?у(?:$|[^a-zа-яё])/i.test(low)
     ) {
       return 'used';
     }
+    // 2. Explicit OEM-new markers win over casual mentions like "не аналог"
+    const hasExplicitOriginal =
+      low.includes('原厂全新') ||
+      low.includes('纯正') ||
+      (low.includes('оригинал') &&
+        !low.includes('не оригинал') &&
+        !low.includes('аналог оригинал'));
+    if (hasExplicitOriginal) {
+      return 'oem_new';
+    }
+    // 3. Aftermarket / replica markers
     if (
       ['副厂', '高仿', '品牌件', '替代', 'аналог', 'дубликат', 'не оригинал'].some(
         (kw) => low.includes(kw),
@@ -407,14 +433,32 @@ export class OemTextParserService {
     cnPartQuery: string;
   } {
     const bKey = brand.trim().toLowerCase();
+    const titleLow = titleRu.toLowerCase();
     const mKey = model.trim().toLowerCase();
     const cnBrand = BRAND_CN_MAP[bKey] ?? brand.trim();
 
+    // Prefer specific model mentioned in titleRu (e.g. "L9" over generic "L7/L9")
     let cnModel = model.trim();
-    for (const [k, v] of Object.entries(MODEL_CN_MAP)) {
-      if (mKey.includes(k)) {
-        cnModel = v;
+    const titleSpecificModels: Array<[RegExp, string]> = [
+      [/\bl9\b|\bli\s*9\b/i, 'L9'],
+      [/\bl8\b|\bli\s*8\b/i, 'L8'],
+      [/\bl7\b|\bli\s*7\b/i, 'L7'],
+      [/\bl6\b|\bli\s*6\b/i, 'L6'],
+    ];
+    let matchedTitleModel = false;
+    for (const [pat, label] of titleSpecificModels) {
+      if (pat.test(titleLow)) {
+        cnModel = label;
+        matchedTitleModel = true;
         break;
+      }
+    }
+    if (!matchedTitleModel) {
+      for (const [k, v] of Object.entries(MODEL_CN_MAP)) {
+        if (mKey.includes(k)) {
+          cnModel = v;
+          break;
+        }
       }
     }
     const cnModelName = `${cnBrand}${cnModel}`.trim();

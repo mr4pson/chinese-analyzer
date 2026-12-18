@@ -12,15 +12,25 @@ import { OemTextParserService } from './oem-text-parser.service';
 interface TmapiSearchItem {
   title?: string;
   price?: number | string;
-  price_info?: { price?: number | string };
+  price_info?: {
+    price?: number | string;
+    sale_price?: number | string;
+    origin_price?: number | string;
+  };
+  quantity_prices?: Array<{
+    startQuantity?: number | string;
+    price?: number | string;
+  }>;
   moq?: number | string;
   detail_url?: string;
+  product_url?: string;
   shop_info?: { shop_repurchase_rate?: string; score?: number | string };
 }
 
 interface TmapiSearchResponse {
   code?: number;
   msg?: string;
+  message?: string;
   data?: {
     items?: TmapiSearchItem[];
   };
@@ -40,10 +50,74 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
   }
 
   private getBaseUrl(): string {
-    return (process.env.TMAPI_BASE_URL?.trim() || 'http://api.tmapi.top').replace(
-      /\/$/,
-      '',
-    );
+    const raw = (
+      process.env.TMAPI_BASE_URL?.trim() || 'https://api.tmapi.top'
+    ).replace(/\/$/, '');
+    // Upgrade default http://api.tmapi.top -> https://api.tmapi.top so redirects never drop auth headers
+    return raw.replace(/^http:\/\/api\.tmapi\.top$/i, 'https://api.tmapi.top');
+  }
+
+  private async queryEndpoint(
+    path: string,
+    keyword: string,
+    token: string,
+    fetchImpl: typeof fetch,
+    extraParams: Record<string, string> = {},
+  ): Promise<{ ok: boolean; status: number; items: TmapiSearchItem[]; errorText?: string }> {
+    const url = new URL(`${this.getBaseUrl()}${path}`);
+    url.searchParams.set('apiToken', token);
+    url.searchParams.set('keyword', keyword);
+    url.searchParams.set('page', '1');
+    url.searchParams.set('page_size', '15');
+    for (const [k, v] of Object.entries(extraParams)) {
+      url.searchParams.set(k, v);
+    }
+
+    const res = await fetchImpl(url.toString(), {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        apikey: token,
+      },
+    });
+
+    let payload: TmapiSearchResponse | null = null;
+    let rawText = '';
+    try {
+      rawText = await res.text();
+      payload = JSON.parse(rawText) as TmapiSearchResponse;
+    } catch {
+      // Non-JSON response body
+    }
+
+    if (!res.ok) {
+      const detail =
+        payload?.msg ||
+        payload?.message ||
+        rawText.slice(0, 140) ||
+        res.statusText;
+      return {
+        ok: false,
+        status: res.status,
+        items: [],
+        errorText: `TMAPI HTTP ${res.status}: ${detail}`,
+      };
+    }
+
+    if (payload?.code && payload.code !== 200) {
+      return {
+        ok: false,
+        status: payload.code,
+        items: [],
+        errorText: `TMAPI code ${payload.code}: ${payload.msg ?? payload.message ?? 'unknown'}`,
+      };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      items: payload?.data?.items ?? [],
+    };
   }
 
   /**
@@ -57,28 +131,46 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
     const token = process.env.TMAPI_API_TOKEN?.trim();
     if (!token) return [];
 
-    const query = part.oemNumber || part.nameCn;
-    const url = new URL(`${this.getBaseUrl()}/1688/search/items`);
-    url.searchParams.set('apiToken', token);
-    url.searchParams.set('keyword', query);
-    url.searchParams.set('page', '1');
-    url.searchParams.set('page_size', '15');
+    const queries = [part.oemNumber, part.nameCn].filter(
+      (q): q is string => Boolean(q && q.trim()),
+    );
 
-    const res = await fetchImpl(url.toString(), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
+    let rawItems: TmapiSearchItem[] = [];
+    let lastError: string | undefined;
 
-    if (!res.ok) {
-      throw new Error(`TMAPI HTTP ${res.status}: ${res.statusText}`);
+    for (const kw of queries) {
+      // Try primary /1688/search/items first, fall back to /1688/global/search/items if 404
+      let resp = await this.queryEndpoint('/1688/search/items', kw, token, fetchImpl);
+      if (!resp.ok && resp.status === 404) {
+        resp = await this.queryEndpoint(
+          '/1688/global/search/items',
+          kw,
+          token,
+          fetchImpl,
+          { language: 'zh' },
+        );
+      }
+      if (!resp.ok) {
+        lastError = resp.errorText;
+        // Stop immediately on auth/credit errors (401/403) instead of burning retries
+        if (resp.status === 401 || resp.status === 403) {
+          throw new Error(resp.errorText);
+        }
+        continue;
+      }
+      if (resp.items.length > 0) {
+        rawItems = resp.items;
+        break;
+      }
     }
 
-    const payload = (await res.json()) as TmapiSearchResponse;
-    if (payload.code && payload.code !== 200) {
-      throw new Error(`TMAPI error ${payload.code}: ${payload.msg ?? 'unknown'}`);
+    if (rawItems.length === 0) {
+      if (lastError) {
+        throw new Error(lastError);
+      }
+      return [];
     }
 
-    const rawItems = payload.data?.items ?? [];
     const parsedCandidates: Array<{
       priceCny: number;
       moq: number;
@@ -92,17 +184,22 @@ export class Tmapi1688CollectorService implements CnMarketCollector {
       if (!signals.isCompleteAssembly) {
         continue; // Drop lens/bracket/deposit traps automatically
       }
-      const rawPrice = item.price ?? item.price_info?.price;
+      const rawPrice =
+        item.price ??
+        item.price_info?.sale_price ??
+        item.price_info?.price ??
+        item.quantity_prices?.[0]?.price;
       const priceCny = Number(rawPrice);
       if (!Number.isFinite(priceCny) || priceCny <= 1) {
         continue;
       }
-      const moq = Math.max(1, Math.round(Number(item.moq ?? 1) || 1));
+      const rawMoq = item.moq ?? item.quantity_prices?.[0]?.startQuantity ?? 1;
+      const moq = Math.max(1, Math.round(Number(rawMoq) || 1));
       parsedCandidates.push({
         priceCny,
         moq,
         condition: signals.detectedCondition,
-        url: item.detail_url ?? '',
+        url: item.product_url ?? item.detail_url ?? '',
       });
     }
 

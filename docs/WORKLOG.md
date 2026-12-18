@@ -58,6 +58,7 @@
   - **ZZAP**: расширена регулярка OEM под 3-буквенные коды Haval/GWM/Tank (`3641100XKN01A`, `4121100XST01A`) + добавлен фолбэк одиночного OEM-токена и детект модалки «Нужно обязательно что-то выбрать».
   - **1688 / Taobao**: добавлено распознавание экрана авторизации с подсказкой про QR-вход (Taobao/1688/Alipay) или `TMAPI_API_TOKEN`, плюс кнопка **Alibaba** (без китайского логина) в дашборде.
   - **UI и контроль данных**: раздельные бейджи `РФ ✓` / `КНР ✓`, поиск по OEM/марке в таблице рейтинга и кнопка **«Удалить»** (`DELETE /api/collectors/captures/:market/:id`) в ленте замеров для удаления ошибочных снимков в 1 клик.
+  - **TMAPI 1688 API (`401 Authorization Required`)**: исправлена авторизация в `Tmapi1688CollectorService` — добавлен HTTP-заголовок `apikey` (поверх `apiToken`), перевод базового URL на `https://api.tmapi.top`, парсинг `price_info.sale_price` / `quantity_prices` / `product_url`, запасной поиск по `nameCn` и фолбэк `/1688/global/search/items`.
 
 ### Следующие шаги (Сессия 3)
 - [ ] Установить расширение `extensions/market-clipper` в Chrome и снять реальные цены по 10–15 топ-OEM (Авито + ZZAP + 1688/Taobao).

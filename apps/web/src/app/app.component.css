@@ -135,6 +135,27 @@ tr:hover td { background: rgba(59, 130, 246, 0.06); }
 .muted-sm { color: var(--muted); font-size: 11px; }
 .cn-query { font-size: 11px; color: var(--muted); cursor: pointer; }
 .cn-query:hover { color: #fff; text-decoration: underline; }
+.quick-links { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.quick-links a {
+  font-size: 11px;
+  color: #93c5fd;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  border-radius: 5px;
+  text-decoration: none;
+}
+.quick-links a:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.csv-area {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
 .warn-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
 .btn {

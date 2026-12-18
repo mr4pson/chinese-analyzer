@@ -3,11 +3,14 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AnalyzeResponseDto,
+  CollectorStatusDto,
   CreateQuotePayloadDto,
+  CsvImportResultDto,
   ParsedListingSignalsDto,
   PartCategory,
   PartCondition,
   PartOpportunityDto,
+  SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 import {
   AnalyzeFilters,
@@ -36,6 +39,13 @@ export class AppComponent implements OnInit {
   // Title trap tester state
   titleSample = '吉利星越L 前大灯灯罩 8891807780 原厂';
   readonly parsedResult = signal<ParsedListingSignalsDto | null>(null);
+
+  // Collectors & CSV import state
+  readonly collectors = signal<CollectorStatusDto[]>([]);
+  readonly syncResult = signal<SyncRunResultDto | null>(null);
+  readonly syncing1688 = signal<boolean>(false);
+  readonly csvResult = signal<CsvImportResultDto | null>(null);
+  csvText = '';
 
   // Live query filters
   filters: AnalyzeFilters = {
@@ -84,6 +94,74 @@ export class AppComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadAnalysis();
+    this.loadCollectorStatus();
+  }
+
+  loadCollectorStatus(): void {
+    this.api.getCollectorStatus().subscribe({
+      next: (res) => this.collectors.set(res.collectors),
+      error: () => this.collectors.set([]),
+    });
+  }
+
+  triggerSync1688(): void {
+    this.syncing1688.set(true);
+    this.api.sync1688(10).subscribe({
+      next: (res) => {
+        this.syncResult.set(res);
+        this.syncing1688.set(false);
+        if (res.quotesSaved > 0) {
+          this.loadAnalysis();
+        }
+      },
+      error: () => this.syncing1688.set(false),
+    });
+  }
+
+  onCsvFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    file.text().then((content) => {
+      this.csvText = content;
+    });
+  }
+
+  runCsvImport(): void {
+    if (!this.csvText.trim()) return;
+    this.api.importCsv(this.csvText).subscribe({
+      next: (res) => {
+        this.csvResult.set(res);
+        if (res.rowsProcessed > 0) {
+          this.loadAnalysis();
+        }
+      },
+      error: (err) => {
+        this.csvResult.set({
+          rowsProcessed: 0,
+          ruAdded: 0,
+          cnAdded: 0,
+          skippedTraps: 0,
+          errors: [err?.error?.message ?? 'Ошибка импорта CSV'],
+        });
+      },
+    });
+  }
+
+  avitoSearchUrl(oem: string): string {
+    return `https://www.avito.ru/moskva/zapchasti_i_aksessuary?q=${encodeURIComponent(oem)}`;
+  }
+
+  zzapSearchUrl(oem: string): string {
+    return `https://www.zzap.ru/public/search.aspx#rawdata=${encodeURIComponent(oem)}`;
+  }
+
+  search1688Url(oem: string): string {
+    return `https://s.1688.com/selloffer/offer_search.htm?keywords=${encodeURIComponent(oem)}`;
+  }
+
+  taobaoSearchUrl(query: string): string {
+    return `https://s.taobao.com/search?q=${encodeURIComponent(query)}`;
   }
 
   setTab(tab: ActiveTab): void {

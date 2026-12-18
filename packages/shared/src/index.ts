@@ -263,3 +263,32 @@ export interface ParsedListingSignalsDto {
   isCompleteAssembly: boolean;
   trapReason: string | null;
 }
+
+export interface CsvImportResultDto {
+  rowsProcessed: number;
+  ruAdded: number;
+  cnAdded: number;
+  skippedTraps: number;
+  errors: string[];
+}
+
+export interface CollectorStatusDto {
+  id: string;
+  name: string;
+  market: 'cn' | 'ru';
+  configured: boolean;
+  mode: 'live' | 'unconfigured' | 'ready';
+  envVar?: string;
+  description: string;
+}
+
+export interface SyncRunResultDto {
+  provider: string;
+  configured: boolean;
+  partsScanned: number;
+  quotesSaved: number;
+  trapsFiltered: number;
+  errors: string[];
+  startedAt: string;
+  finishedAt: string;
+}

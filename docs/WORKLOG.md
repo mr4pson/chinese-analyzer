@@ -34,7 +34,17 @@
   - `apps/web` — **Angular 19** (Standalone Components, Signals, Forms, HttpClient + `proxy.conf.json` к NestJS): рейтинг позиций с копированием китайского запроса, разбор себестоимости в модалке, генератор портфеля на 300 000 ₽, форма добавления реальных замеров (`manual_verified`), тестер парсера заголовков 1688/Авито и встроенная дорожная карта Китай → Москва.
 - [x] Установлены зависимости (`npm install`), сгенерирован `Prisma Client`, проверены сборки (`build:shared`, `build:api`, `build:web` — 0 ошибок и 0 предупреждений) и юнит-тесты Vitest (8/8 passed).
 
+### Сессия 1 (продолжение): Запуск PostgreSQL 16 и модуль коллекторов
+- [x] Поднят контейнер PostgreSQL 16 (`docker compose up -d postgres`), исправлен хост в `.env.example` на `127.0.0.1:5432` (защита от IPv6 `localhost` на Windows), применена схема Prisma (`db:push`) и выполнен сид (`db:seed`: 8 моделей, 17 OEM-позиций).
+- [x] Исправлен `apps/api/tsconfig.json` (исключены `prisma/seed.ts` и `*.spec.ts` из сборки `dist/`), подтверждён live-ответ NestJS API (`/api/health`, `/api/analyze?budget=300000`, `/api/collectors/status`) против реального PostgreSQL.
+- [x] Реализован модуль коллекторов в NestJS (`apps/api/src/collectors/`):
+  - `CsvImporterService` — парсер CSV с автоопределением `,` и `;` (русский Excel), UTF-8 BOM, фильтрацией ловушек и сохранением как `manual_verified`.
+  - `Tmapi1688CollectorService` — адаптер живого HTTP API 1688 (`TMAPI_API_TOKEN` в `.env`) с автоматическим отсечением аксессуаров-ловушек (`灯罩`/`支架`/`定金`) и аномально низких фейковых цен (<30% от медианы).
+  - `CollectorsController` — эндпоинты `GET /api/collectors/status`, `POST /api/collectors/import-csv`, `POST /api/collectors/sync/1688`.
+- [x] Обновлён Angular 19 дашборд: добавлены быстрые кнопки проверки каждого OEM на **Авито / ZZAP / 1688 / Taobao**, панель статуса и запуска синхронизации 1688, а также загрузчик CSV-файлов.
+- [x] Пройдена полная сборка (`shared`, `api`, `web` — 0 ошибок и 0 предупреждений) и 11/11 юнит-тестов Vitest.
+
 ### Следующие шаги (Сессия 2)
-- [ ] Поднять локально PostgreSQL (`npm run db:up`), выполнить `npm run db:push && npm run db:seed` и открыть дашборд в браузере (`npm run dev:api` + `npm run dev:web`).
-- [ ] Провести ручную валидацию 10–15 топ-OEM на Авито, ZZAP и 1688/Taobao и сохранить реальные замеры в PostgreSQL через форму в Angular UI.
-- [ ] Добавить NestJS `CollectorsModule` провайдеры для автоматического сбора котировок (API-шлюз 1688/Taobao + планировщик `@nestjs/schedule` для истории просмотров Авито) и CSV-загрузчик в API.
+- [ ] Открыть дашборд (`npm run dev:api` + `npm run dev:web` → `http://localhost:4200`) и провалидировать 10–15 топ-OEM по быстрым ссылкам Авито / ZZAP / 1688 / Taobao, загрузив реальные замеры.
+- [ ] Подключить боевой `TMAPI_API_TOKEN` в `.env` для автоматического сбора оптовых котировок с 1688 и добавить планировщик `@nestjs/schedule` для ежедневных снимков динамики просмотров.
+- [ ] Добавить Telegram-бота для ежедневных алертов по новым дефицитным позициям в Москве.

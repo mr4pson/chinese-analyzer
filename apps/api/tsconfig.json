@@ -16,5 +16,6 @@
     "strict": true,
     "strictPropertyInitialization": false
   },
-  "include": ["src/**/*", "prisma/seed.ts"]
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.spec.ts"]
 }

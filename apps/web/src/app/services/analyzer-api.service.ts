@@ -3,10 +3,13 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   AnalyzeResponseDto,
+  CollectorStatusDto,
   CreateQuotePayloadDto,
+  CsvImportResultDto,
   LogisticsMode,
   ParsedListingSignalsDto,
   SalesChannel,
+  SyncRunResultDto,
 } from '@chinese-analyzer/shared';
 
 export interface AnalyzeFilters {
@@ -61,6 +64,24 @@ export class AnalyzerApiService {
     return this.http.post<ParsedListingSignalsDto>('/api/parse-title', {
       title,
       description,
+    });
+  }
+
+  getCollectorStatus(): Observable<{ collectors: CollectorStatusDto[] }> {
+    return this.http.get<{ collectors: CollectorStatusDto[] }>(
+      '/api/collectors/status',
+    );
+  }
+
+  importCsv(csvText: string): Observable<CsvImportResultDto> {
+    return this.http.post<CsvImportResultDto>('/api/collectors/import-csv', {
+      csvText,
+    });
+  }
+
+  sync1688(limit = 10): Observable<SyncRunResultDto> {
+    return this.http.post<SyncRunResultDto>('/api/collectors/sync/1688', {
+      limit,
     });
   }
 }

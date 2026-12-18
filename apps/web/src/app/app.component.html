@@ -108,7 +108,7 @@
   <nav class="tabs">
     <button class="tab-btn" [class.active]="activeTab() === 'ranking'" (click)="setTab('ranking')">1. Рейтинг позиций</button>
     <button class="tab-btn" [class.active]="activeTab() === 'portfolio'" (click)="setTab('portfolio')">2. План закупки на бюджет</button>
-    <button class="tab-btn" [class.active]="activeTab() === 'addQuote'" (click)="setTab('addQuote')">3. Добавить реальный замер</button>
+    <button class="tab-btn" [class.active]="activeTab() === 'addQuote'" (click)="setTab('addQuote')">3. Сбор данных, CSV и Замеры</button>
     <button class="tab-btn" [class.active]="activeTab() === 'roadmap'" (click)="setTab('roadmap')">4. Схема: Китай → Москва</button>
   </nav>
 
@@ -154,6 +154,12 @@
                 <td>
                   {{ o.part.nameRu }}<br />
                   <span class="cn-query" (click)="copyCnQuery(o.part.nameCn)">CN: {{ o.part.nameCn || '—' }}</span>
+                  <div class="quick-links">
+                    <a [href]="avitoSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener">Авито</a>
+                    <a [href]="zzapSearchUrl(o.part.oemNumber)" target="_blank" rel="noopener">ZZAP</a>
+                    <a [href]="search1688Url(o.part.oemNumber)" target="_blank" rel="noopener">1688</a>
+                    <a [href]="taobaoSearchUrl(o.part.nameCn || o.part.oemNumber)" target="_blank" rel="noopener">Taobao</a>
+                  </div>
                   <div class="warn-list">
                     @for (w of visibleWarnings(o); track w) {
                       <span class="badge badge-red">{{ w }}</span>
@@ -238,6 +244,67 @@
   }
 
   @if (activeTab() === 'addQuote') {
+    <section class="card">
+      <div class="card-header">
+        <h2>Статус коллекторов и автоматическая синхронизация (1688 API)</h2>
+        <button class="btn" [disabled]="syncing1688()" (click)="triggerSync1688()">
+          {{ syncing1688() ? 'Синхронизация...' : 'Синхронизировать 1688 (до 10 OEM)' }}
+        </button>
+      </div>
+      <div class="steps-grid">
+        @for (c of collectors(); track c.id) {
+          <div class="step-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <h3 style="margin:0;">{{ c.name }}</h3>
+              <span class="badge" [class.badge-verified]="c.configured" [class.badge-demo]="!c.configured">
+                {{ c.configured ? c.mode.toUpperCase() : 'НУЖЕН ТОКЕН' }}
+              </span>
+            </div>
+            <p>{{ c.description }}</p>
+            @if (c.envVar && !c.configured) {
+              <p style="margin-top:6px;color:#fbbf24;">Добавьте <code>{{ c.envVar }}</code> в <code>.env</code> и перезапустите API.</p>
+            }
+          </div>
+        }
+      </div>
+      @if (syncResult(); as sr) {
+        <div class="parser-result">
+          <span><strong>Провайдер:</strong> {{ sr.provider }}</span>
+          <span><strong>Проверено OEM:</strong> {{ sr.partsScanned }}</span>
+          <span class="text-green"><strong>Сохранено цен:</strong> {{ sr.quotesSaved }}</span>
+          @if (sr.errors.length) {
+            <span class="text-amber">{{ sr.errors.join(' | ') }}</span>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Массовый импорт CSV (Excel с «;» или стандартный «,»)</h2>
+        <input type="file" accept=".csv,text/csv" (change)="onCsvFileSelected($event)" style="font-size:12px;color:var(--muted);" />
+      </div>
+      <div style="padding:16px 18px;">
+        <textarea
+          class="csv-area"
+          [(ngModel)]="csvText"
+          rows="4"
+          placeholder="Вставьте CSV-строки или выберите файл .csv (формат как в data/sample_import_template.csv)..."
+        ></textarea>
+        <div style="margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button class="btn" (click)="runCsvImport()">Импортировать CSV в PostgreSQL</button>
+          @if (csvResult(); as cr) {
+            <span class="text-green">
+              Обработано строк: {{ cr.rowsProcessed }} (РФ: {{ cr.ruAdded }}, КНР: {{ cr.cnAdded }}, отсечено ловушек: {{ cr.skippedTraps }})
+            </span>
+            @if (cr.errors.length) {
+              <span class="text-red">{{ cr.errors.join(' | ') }}</span>
+            }
+          }
+        </div>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-header">
         <h2>Добавить реальный проверенный замер (Авито / ZZAP + 1688 / Taobao / Xianyu)</h2>

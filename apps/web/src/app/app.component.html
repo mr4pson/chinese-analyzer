@@ -1,0 +1,363 @@
+<header class="topbar">
+  <div>
+    <h1>Chinese Auto Parts Analyzer</h1>
+    <p>NestJS + Angular + PostgreSQL | Арбитраж автозапчастей: Авито / ZZAP ↔ 1688 / Taobao / Xianyu</p>
+  </div>
+  @if (data(); as d) {
+    <div class="header-badges">
+      <span class="badge badge-blue">Моделей: {{ d.stats.vehicles }} | OEM: {{ d.stats.parts }}</span>
+      <span class="badge" [class.badge-verified]="d.stats.verifiedRu > 0" [class.badge-demo]="d.stats.verifiedRu === 0">
+        Проверенных замеров: {{ d.stats.verifiedRu }}
+      </span>
+    </div>
+  }
+</header>
+
+<main class="container">
+  <section class="controls">
+    <div class="ctrl">
+      <label>Бюджет старта (₽)</label>
+      <input type="number" [(ngModel)]="filters.budget" (change)="loadAnalysis()" step="10000" />
+    </div>
+    <div class="ctrl">
+      <label>Курс юаня (₽/¥)</label>
+      <input type="number" [(ngModel)]="filters.cnyRate" (change)="loadAnalysis()" step="0.1" />
+    </div>
+    <div class="ctrl">
+      <label>Тариф Карго (USD/кг)</label>
+      <input type="number" [(ngModel)]="filters.cargoRate" (change)="loadAnalysis()" step="0.2" />
+    </div>
+    <div class="ctrl">
+      <label>Логистика КНР → МСК</label>
+      <select [(ngModel)]="filters.logisticsMode" (change)="loadAnalysis()">
+        <option value="cargo_auto">Авто-Карго (14–22 дн.)</option>
+        <option value="cargo_avia">Авиа-экспресс (5–9 дн.)</option>
+        <option value="white">Белая ВЭД (пошлина + НДС 20%)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Канал продаж в РФ</label>
+      <select [(ngModel)]="filters.salesChannel" (change)="loadAnalysis()">
+        <option value="avito_b2c">Авито (B2C физлица)</option>
+        <option value="sto_b2b">СТО / Сервисы (B2B ИП)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Налог (% от выручки)</label>
+      <input type="number" [(ngModel)]="filters.taxPct" (change)="loadAnalysis()" step="1" />
+    </div>
+    <div class="ctrl">
+      <label>Марка авто</label>
+      <select [(ngModel)]="filters.brand" (change)="loadAnalysis()">
+        <option value="">Все марки</option>
+        @for (b of brands(); track b) {
+          <option [value]="b">{{ b }}</option>
+        }
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Категория</label>
+      <select [(ngModel)]="filters.category" (change)="loadAnalysis()">
+        <option value="">Все категории</option>
+        <option value="sensors">Датчики и камеры</option>
+        <option value="electronics">Электроника и замки</option>
+        <option value="optics">Оптика (фары/фонари)</option>
+        <option value="mirrors">Зеркала</option>
+        <option value="suspension">Пневма и ходовая</option>
+        <option value="body">Кузовщина</option>
+        <option value="consumables">Расходники</option>
+      </select>
+    </div>
+  </section>
+
+  @if (error(); as errMsg) {
+    <div class="alert-error">{{ errMsg }}</div>
+  }
+
+  @if (copiedToast(); as toast) {
+    <div class="toast">{{ toast }}</div>
+  }
+
+  @if (data(); as d) {
+    <section class="kpis">
+      <div class="kpi">
+        <div class="label">Стартовый бюджет</div>
+        <div class="value">{{ fmtRub(d.portfolio.totalBudgetRub) }}</div>
+        <div class="sub">Закупка: {{ fmtRub(d.portfolio.allocatedRub) }} | Резерв: {{ fmtRub(d.portfolio.safetyReserveRub) }}</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Ожидаемая чистая прибыль (1 цикл)</div>
+        <div class="value text-green">{{ fmtRub(d.portfolio.expectedNetProfitRub) }}</div>
+        <div class="sub">Выручка: {{ fmtRub(d.portfolio.expectedRevenueRub) }}</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Blended ROI портфеля</div>
+        <div class="value" [class.text-green]="d.portfolio.blendedRoiPct >= 50" [class.text-amber]="d.portfolio.blendedRoiPct < 50">
+          {{ d.portfolio.blendedRoiPct | number:'1.1-1' }}%
+        </div>
+        <div class="sub">Партия: {{ d.portfolio.totalUnits }} шт. / {{ d.portfolio.totalWeightKg | number:'1.1-1' }} кг</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Позиций / Лучший Score</div>
+        <div class="value">{{ d.opportunities.length }} / {{ d.opportunities[0]?.opportunityScore ?? 0 }}</div>
+        <div class="sub">Бюджет рекламы Авито: {{ fmtRub(d.portfolio.marketingReserveRub) }}</div>
+      </div>
+    </section>
+  }
+
+  <nav class="tabs">
+    <button class="tab-btn" [class.active]="activeTab() === 'ranking'" (click)="setTab('ranking')">1. Рейтинг позиций</button>
+    <button class="tab-btn" [class.active]="activeTab() === 'portfolio'" (click)="setTab('portfolio')">2. План закупки на бюджет</button>
+    <button class="tab-btn" [class.active]="activeTab() === 'addQuote'" (click)="setTab('addQuote')">3. Добавить реальный замер</button>
+    <button class="tab-btn" [class.active]="activeTab() === 'roadmap'" (click)="setTab('roadmap')">4. Схема: Китай → Москва</button>
+  </nav>
+
+  @if (activeTab() === 'ranking' && data(); as d) {
+    <section class="card">
+      <div class="card-header">
+        <h2>Ранжированный список запчастей (клик по китайскому запросу копирует его для 1688/Taobao)</h2>
+        <label class="checkbox-label">
+          <input type="checkbox" [(ngModel)]="filters.verifiedOnly" (change)="loadAnalysis()" />
+          Только подтверждённые (без DEMO)
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Score</th>
+              <th>Авто и OEM</th>
+              <th>Запчасть</th>
+              <th class="num">Закуп КНР</th>
+              <th class="num">Вес расч.</th>
+              <th class="num">Себест. МСК</th>
+              <th class="num">Продажа РФ</th>
+              <th class="num">Прибыль</th>
+              <th class="num">ROI</th>
+              <th class="num">Ликвид.</th>
+              <th>Детали</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (o of d.opportunities; track o.part.id + '-' + o.ruSnapshot.condition) {
+              <tr>
+                <td>
+                  <strong>{{ o.opportunityScore }}</strong><br />
+                  <span class="badge" [class.badge-verified]="isVerified(o)" [class.badge-demo]="!isVerified(o)">
+                    {{ isVerified(o) ? 'VERIFIED' : 'DEMO' }}
+                  </span>
+                </td>
+                <td>
+                  <strong>{{ o.vehicle.brand }} {{ o.vehicle.model }}</strong><br />
+                  <span class="oem-code">{{ o.part.oemNumber }}</span>
+                </td>
+                <td>
+                  {{ o.part.nameRu }}<br />
+                  <span class="cn-query" (click)="copyCnQuery(o.part.nameCn)">CN: {{ o.part.nameCn || '—' }}</span>
+                  <div class="warn-list">
+                    @for (w of visibleWarnings(o); track w) {
+                      <span class="badge badge-red">{{ w }}</span>
+                    }
+                  </div>
+                </td>
+                <td class="num">
+                  ¥{{ o.cnQuote.unitPriceCny }}<br />
+                  <span class="muted-sm">{{ o.cnQuote.source }}</span>
+                </td>
+                <td class="num">
+                  {{ o.economics.chargeableWeightKg }} кг<br />
+                  <span class="muted-sm">факт {{ o.economics.actualWeightKg }}</span>
+                </td>
+                <td class="num">{{ fmtRub(o.economics.landedCostRub) }}</td>
+                <td class="num">{{ fmtRub(o.economics.expectedSellPriceRub) }}</td>
+                <td class="num" [class.text-green]="o.economics.roiPct >= 50" [class.text-amber]="o.economics.roiPct >= 25 && o.economics.roiPct < 50" [class.text-red]="o.economics.roiPct < 25">
+                  <strong>{{ fmtRub(o.economics.netProfitRub) }}</strong>
+                </td>
+                <td class="num" [class.text-green]="o.economics.roiPct >= 50" [class.text-amber]="o.economics.roiPct >= 25 && o.economics.roiPct < 50" [class.text-red]="o.economics.roiPct < 25">
+                  <strong>{{ o.economics.roiPct }}%</strong>
+                </td>
+                <td class="num">
+                  {{ o.liquidity.liquidityScore }}<br />
+                  <span class="muted-sm">{{ o.ruSnapshot.listingsInStock }} нал / {{ o.ruSnapshot.listingsOnOrder }} зак</span>
+                </td>
+                <td><button class="btn-ghost" (click)="openDetail(o)">Разбор</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  @if (activeTab() === 'portfolio' && data(); as d) {
+    <section class="card">
+      <div class="card-header">
+        <h2>Диверсифицированный план первой партии под ваш стартовый капитал</h2>
+        <span class="muted-sm">
+          Лимит закупки: {{ fmtRub(d.portfolio.purchasingCapRub) }} |
+          Использовано: {{ fmtRub(d.portfolio.allocatedRub) }} |
+          Реклама: {{ fmtRub(d.portfolio.marketingReserveRub) }} |
+          Подушка: {{ fmtRub(d.portfolio.safetyReserveRub) }}
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Авто</th>
+              <th>OEM</th>
+              <th>Запчасть</th>
+              <th class="num">Кол-во</th>
+              <th class="num">Цена 1 шт. в МСК</th>
+              <th class="num">Сумма вложений</th>
+              <th class="num">Ожид. прибыль</th>
+              <th class="num">ROI</th>
+              <th class="num">Срок продажи</th>
+              <th class="num">Вес</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of d.portfolio.items; track item.oemNumber + '-' + item.condition) {
+              <tr>
+                <td><strong>{{ item.vehicleLabel }}</strong></td>
+                <td class="oem-code">{{ item.oemNumber }}</td>
+                <td>{{ item.partNameRu }}</td>
+                <td class="num"><strong>{{ item.qty }} шт.</strong></td>
+                <td class="num">{{ fmtRub(item.unitLandedCostRub) }}</td>
+                <td class="num">{{ fmtRub(item.totalLandedCostRub) }}</td>
+                <td class="num text-green"><strong>{{ fmtRub(item.expectedNetProfitRub) }}</strong></td>
+                <td class="num text-green">{{ item.roiPct }}%</td>
+                <td class="num">~{{ item.avgDaysToSell }} дн.</td>
+                <td class="num">{{ item.totalWeightKg }} кг</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  @if (activeTab() === 'addQuote') {
+    <section class="card">
+      <div class="card-header">
+        <h2>Добавить реальный проверенный замер (Авито / ZZAP + 1688 / Taobao / Xianyu)</h2>
+        <span class="badge badge-verified">Сохраняется в PostgreSQL как manual_verified</span>
+      </div>
+      <form (ngSubmit)="submitQuote()" class="form-grid">
+        <div class="ctrl"><label>Марка *</label><input name="brand" [(ngModel)]="quoteForm.brand" required placeholder="Geely" /></div>
+        <div class="ctrl"><label>Модель *</label><input name="model" [(ngModel)]="quoteForm.model" required placeholder="Monjaro" /></div>
+        <div class="ctrl"><label>Название в КНР</label><input name="cnName" [(ngModel)]="quoteForm.cnName" placeholder="吉利星越L" /></div>
+        <div class="ctrl"><label>OEM-артикул *</label><input name="oemNumber" [(ngModel)]="quoteForm.oemNumber" required placeholder="8891807780" /></div>
+        <div class="ctrl"><label>Название (RU) *</label><input name="nameRu" [(ngModel)]="quoteForm.nameRu" required placeholder="Камера передняя 360" /></div>
+        <div class="ctrl"><label>Запрос (CN)</label><input name="nameCn" [(ngModel)]="quoteForm.nameCn" placeholder="吉利星越L 前摄像头 原厂" /></div>
+        <div class="ctrl">
+          <label>Категория</label>
+          <select name="category" [(ngModel)]="quoteForm.category">
+            <option value="sensors">sensors (Датчики и камеры)</option>
+            <option value="electronics">electronics (Электроника)</option>
+            <option value="optics">optics (Оптика)</option>
+            <option value="mirrors">mirrors (Зеркала)</option>
+            <option value="suspension">suspension (Пневма и ходовая)</option>
+            <option value="body">body (Кузовщина)</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label>Состояние</label>
+          <select name="condition" [(ngModel)]="quoteForm.condition">
+            <option value="oem_new">Новый оригинал (原厂全新)</option>
+            <option value="used">Б/У оригинал (拆车件)</option>
+            <option value="aftermarket">Аналог (品牌件)</option>
+          </select>
+        </div>
+        <div class="ctrl"><label>Цена РФ медиана (₽) *</label><input type="number" name="ruMedianPriceRub" [(ngModel)]="quoteForm.ruMedianPriceRub" required /></div>
+        <div class="ctrl"><label>Цена Китай (¥) *</label><input type="number" name="cnUnitPriceCny" [(ngModel)]="quoteForm.cnUnitPriceCny" required /></div>
+        <div class="ctrl"><label>Вес с коробкой (кг)</label><input type="number" step="0.05" name="weightKg" [(ngModel)]="quoteForm.weightKg" /></div>
+        <div class="ctrl"><label>Габариты ДxШxВ (см)</label><input name="dims" [(ngModel)]="quoteForm.dims" /></div>
+        <div class="ctrl"><label>В наличии в РФ (шт.)</label><input type="number" name="listingsInStock" [(ngModel)]="quoteForm.listingsInStock" /></div>
+        <div class="ctrl"><label>Под заказ в РФ (шт.)</label><input type="number" name="listingsOnOrder" [(ngModel)]="quoteForm.listingsOnOrder" /></div>
+        <div class="ctrl"><label>Просмотров/день (Авито)</label><input type="number" step="0.5" name="avgViewsPerDay" [(ngModel)]="quoteForm.avgViewsPerDay" /></div>
+        <div class="ctrl">
+          <label>Хрупкое (обрешётка)</label>
+          <select name="isFragile" [(ngModel)]="quoteForm.isFragile">
+            <option [ngValue]="false">Нет</option>
+            <option [ngValue]="true">Да</option>
+          </select>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn">Сохранить и пересчитать</button>
+          @if (formMessage(); as fm) {
+            <span [class.text-green]="!fm.isError" [class.text-red]="fm.isError">{{ fm.text }}</span>
+          }
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Проверка заголовка 1688 / Taobao / Авито на OEM и «ловушки»</h2>
+      </div>
+      <div class="parser-box">
+        <input [(ngModel)]="titleSample" placeholder="Вставьте китайский или русский заголовок объявления..." />
+        <button class="btn" (click)="testTitleParser()">Проверить</button>
+      </div>
+      @if (parsedResult(); as pr) {
+        <div class="parser-result">
+          <span><strong>OEM:</strong> {{ pr.extractedOems.join(', ') || 'не найден' }}</span>
+          <span><strong>Состояние:</strong> {{ pr.detectedCondition }}</span>
+          <span [class.text-green]="pr.isCompleteAssembly" [class.text-red]="!pr.isCompleteAssembly">
+            <strong>В сборе:</strong> {{ pr.isCompleteAssembly ? 'Да' : 'Нет (' + pr.trapReason + ')' }}
+          </span>
+        </div>
+      }
+    </section>
+  }
+
+  @if (activeTab() === 'roadmap') {
+    <section class="card">
+      <div class="card-header">
+        <h2>Операционная схема: Китай → Москва (под бюджет 300 000 ₽)</h2>
+        <span class="badge badge-blue">Авито (B2C) + ИП Райффайзен (B2B СТО)</span>
+      </div>
+      <div class="steps-grid">
+        <div class="step-box"><h3>1. Отбор и тест спроса (0 ₽)</h3><p>Отбираем 10–15 компактных OEM-позиций с дефицитом. Тестируем отклик на Авито и опрашиваем 10–15 профильных СТО в Москве.</p></div>
+        <div class="step-box"><h3>2. Сверка OEM и VIN</h3><p>Подтверждаем номер по EPC-каталогу, сверяем разъёмы и рынок (CN vs Экспорт РФ). Отсекаем ловушки 1688 (стекло/крепление вместо фары).</p></div>
+        <div class="step-box"><h3>3. Выкуп в Китае (байер 3–5%)</h3><p>Оплата в юанях через проверенного байера/посредника на 1688, Taobao, Xianyu или оптовых рынках Гуанчжоу (Юнфу/Чэньтянь).</p></div>
+        <div class="step-box"><h3>4. Склад в КНР и QC-приёмка</h3><p>Консолидация в Гуанчжоу/Иу. Фото/видео OEM на самой детали, проверка пинов и стекла. Для оптики и зеркал — деревянная обрешётка.</p></div>
+        <div class="step-box"><h3>5. Логистика до Москвы</h3><p>На старте 300 тыс. ₽ — Авто-Карго (14–22 дня, ~4–5.5 USD/кг) до Южных Ворот / ТЯК Москва. Авиа — для срочных заказов СТО.</p></div>
+        <div class="step-box"><h3>6. Продажа: Авито + СТО</h3><p>Живые фото OEM-наклейки в Москве + Авито Доставка (B2C). Для СТО — быстрая курьерка день-в-день и безнал на ИП (УСН 6%).</p></div>
+      </div>
+    </section>
+  }
+</main>
+
+@if (selectedOpportunity(); as o) {
+  <div class="modal-bg" (click)="closeDetail()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ o.vehicle.brand }} {{ o.vehicle.model }} — {{ o.part.nameRu }} ({{ o.part.oemNumber }})</h3>
+        <button class="btn-ghost" (click)="closeDetail()">Закрыть</button>
+      </div>
+      <div class="breakdown-row"><span>Закупка в Китае (¥{{ o.cnQuote.unitPriceCny }})</span><span>{{ fmtRub(o.economics.goodsCostRub) }}</span></div>
+      <div class="breakdown-row"><span>Доставка по Китаю (¥{{ o.cnQuote.domesticShippingCny }})</span><span>{{ fmtRub(o.economics.domesticShippingRub) }}</span></div>
+      <div class="breakdown-row"><span>Комиссия байера</span><span>{{ fmtRub(o.economics.buyerFeeRub) }}</span></div>
+      <div class="breakdown-row"><span>Международная доставка ({{ o.economics.chargeableWeightKg }} кг расч. / {{ o.economics.actualWeightKg }} кг факт)</span><span>{{ fmtRub(o.economics.internationalFreightRub) }}</span></div>
+      <div class="breakdown-row"><span>Страховка груза</span><span>{{ fmtRub(o.economics.insuranceRub) }}</span></div>
+      <div class="breakdown-row"><span>Деревянная обрешётка (хрупкое)</span><span>{{ fmtRub(o.economics.cratingRub) }}</span></div>
+      <div class="breakdown-row"><span>Таможня / НДС / брокер (белая ВЭД)</span><span>{{ fmtRub(o.economics.customsAndVatRub) }}</span></div>
+      <div class="breakdown-row"><span>Забор в Москве (Южные Ворота / ТЯК)</span><span>{{ fmtRub(o.economics.moscowPickupRub) }}</span></div>
+      <div class="breakdown-row total"><span>Итого себестоимость в Москве (Landed Cost)</span><span>{{ fmtRub(o.economics.landedCostRub) }}</span></div>
+      <div class="breakdown-row"><span>Ожидаемая цена продажи ({{ filters.salesChannel }})</span><span>{{ fmtRub(o.economics.expectedSellPriceRub) }}</span></div>
+      <div class="breakdown-row"><span>Продвижение / канал продаж</span><span>−{{ fmtRub(o.economics.channelMarketingRub) }}</span></div>
+      <div class="breakdown-row"><span>Налог ({{ filters.taxPct }}%)</span><span>−{{ fmtRub(o.economics.taxRub) }}</span></div>
+      <div class="breakdown-row"><span>Резерв на брак / возвраты</span><span>−{{ fmtRub(o.economics.defectBufferRub) }}</span></div>
+      <div class="breakdown-row total" [class.text-green]="o.economics.netProfitRub > 0" [class.text-red]="o.economics.netProfitRub <= 0">
+        <span>Чистая прибыль на 1 шт. (ROI {{ o.economics.roiPct }}%)</span>
+        <span>{{ fmtRub(o.economics.netProfitRub) }}</span>
+      </div>
+      <p class="modal-note"><strong>Заметка:</strong> {{ o.part.notes || '—' }}</p>
+      @if (o.warnings.length) {
+        <p class="modal-warn">{{ o.warnings.join(' • ') }}</p>
+      }
+    </div>
+  </div>
+}

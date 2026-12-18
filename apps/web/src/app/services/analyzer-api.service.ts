@@ -1,0 +1,66 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import {
+  AnalyzeResponseDto,
+  CreateQuotePayloadDto,
+  LogisticsMode,
+  ParsedListingSignalsDto,
+  SalesChannel,
+} from '@chinese-analyzer/shared';
+
+export interface AnalyzeFilters {
+  budget: number;
+  cnyRate: number;
+  cargoRate: number;
+  logisticsMode: LogisticsMode;
+  salesChannel: SalesChannel;
+  taxPct: number;
+  brand: string;
+  category: string;
+  verifiedOnly: boolean;
+}
+
+@Injectable({ providedIn: 'root' })
+export class AnalyzerApiService {
+  private readonly http = inject(HttpClient);
+
+  analyze(filters: AnalyzeFilters): Observable<AnalyzeResponseDto> {
+    let params = new HttpParams()
+      .set('budget', String(filters.budget))
+      .set('cnyRate', String(filters.cnyRate))
+      .set('cargoRate', String(filters.cargoRate))
+      .set('logisticsMode', filters.logisticsMode)
+      .set('salesChannel', filters.salesChannel)
+      .set('taxPct', String(filters.taxPct))
+      .set('verifiedOnly', filters.verifiedOnly ? '1' : '0');
+
+    if (filters.brand) {
+      params = params.set('brand', filters.brand);
+    }
+    if (filters.category) {
+      params = params.set('category', filters.category);
+    }
+
+    return this.http.get<AnalyzeResponseDto>('/api/analyze', { params });
+  }
+
+  createQuote(
+    payload: CreateQuotePayloadDto,
+  ): Observable<{ status: string; partId: number }> {
+    return this.http.post<{ status: string; partId: number }>(
+      '/api/quotes',
+      payload,
+    );
+  }
+
+  parseTitle(
+    title: string,
+    description = '',
+  ): Observable<ParsedListingSignalsDto> {
+    return this.http.post<ParsedListingSignalsDto>('/api/parse-title', {
+      title,
+      description,
+    });
+  }
+}
